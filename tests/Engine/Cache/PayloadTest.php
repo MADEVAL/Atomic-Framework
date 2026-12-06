@@ -16,8 +16,48 @@ final class PayloadWakeupProbe
     }
 }
 
+final class PayloadCacheLookupProbe extends \Cache
+{
+    /** @var list<string> */
+    public array $lookups = [];
+
+    public function __construct()
+    {
+    }
+
+    public function exists($key, &$val = null): array|false
+    {
+        $this->lookups[] = (string)$key;
+        return false;
+    }
+}
+
 final class PayloadTest extends TestCase
 {
+    public function test_signing_key_is_read_from_hive_without_cache_fallback(): void
+    {
+        $f3 = \Base::instance();
+        $original_cache = \Cache::instance();
+        $had_key = $f3->exists('APP_ENCRYPTION_KEY');
+        $original_key = $f3->get('APP_ENCRYPTION_KEY');
+        $probe = new PayloadCacheLookupProbe();
+
+        // A missing hive key makes F3 get() ask the cache, and a signing cache
+        // driver needs this same key: that loop must never start.
+        $f3->clear('APP_ENCRYPTION_KEY');
+        \Registry::set(\Cache::class, $probe);
+        try {
+            Payload::pack('value', 0);
+        } finally {
+            \Registry::set(\Cache::class, $original_cache);
+            if ($had_key) {
+                $f3->set('APP_ENCRYPTION_KEY', $original_key);
+            }
+        }
+
+        $this->assertSame([], $probe->lookups);
+    }
+
     public function test_pack_round_trips_falsey_and_complex_values_strictly(): void
     {
         $values = [

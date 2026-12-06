@@ -21,7 +21,7 @@ return [
             'bot_username'  => env('OAUTH_TELEGRAM_BOT_USERNAME', ''),
             'bot_token'     => env('OAUTH_TELEGRAM_BOT_TOKEN', ''),
             'callback_url'  => '/auth/telegram/fixture-callback',
-            'auth_max_age'  => 120, // OAUTH_TELEGRAM_AUTH_MAX_AGE from .env; seconds signed login data stays valid (1..86400)
+            'auth_max_age'  => 120, // seconds signed login data stays valid (1..86400)
         ],
     ],
 ];

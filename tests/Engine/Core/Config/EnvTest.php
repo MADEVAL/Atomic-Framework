@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Tests\Engine\Core\Config;
 
 use Engine\Atomic\Core\Config\Env;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class EnvTest extends TestCase
@@ -88,5 +89,42 @@ final class EnvTest extends TestCase
 
         $this->assertSame('abc', env('APP_KEY'));
         $this->assertSame('d', env('NOPE', 'd'));
+    }
+
+    #[DataProvider('quote_characters')]
+    public function test_get_preserves_hash_inside_quoted_values(string $quote): void
+    {
+        $password = 'p@ss#word=42!$%&*?';
+        $this->load('ATOMIC_ENV_TEST_PASSWORD=' . $quote . $password . $quote . " # database password
+");
+
+        $this->assertSame($password, Env::get('ATOMIC_ENV_TEST_PASSWORD'));
+    }
+
+    public static function quote_characters(): array
+    {
+        return ['double quoted' => ['"'], 'single quoted' => ["'"]];
+    }
+
+    public function test_get_preserves_other_special_characters(): void
+    {
+        $password = 'p@ss=word:42/\!$%&*?[]{}()';
+        $this->load('ATOMIC_ENV_TEST_PASSWORD="' . $password . "\"
+");
+
+        $this->assertSame($password, Env::get('ATOMIC_ENV_TEST_PASSWORD'));
+    }
+
+    public function test_parse_trims_keys_and_values_and_skips_comments_and_blank_lines(): void
+    {
+        file_put_contents($this->file, "# comment
+
+PLAIN=value
+SPACES =  spaced  
+INLINE=keep # trailing
+NO_EQUALS
+");
+
+        $this->assertSame(['PLAIN' => 'value', 'SPACES' => 'spaced', 'INLINE' => 'keep'], Env::parse($this->file));
     }
 }

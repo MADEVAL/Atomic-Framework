@@ -93,16 +93,6 @@ final class BugVerificationTest extends TestCase
         $this->assertStringNotContainsString('$meta_deleted ?', $source, 'kill_all_sessions no longer reports false count when meta deletion succeeds');
     }
 
-    public function testConfigLoaderStripsQuotes(): void
-    {
-        $ref = new \ReflectionMethod(\Engine\Atomic\Core\Config\ConfigLoader::class, 'parse_env');
-        $start = $ref->getStartLine();
-        $end = $ref->getEndLine();
-        $source = implode('', array_slice(file($ref->getFileName()), $start - 1, $end - $start + 1));
-
-        $this->assertStringContainsString('strip_quotes', $source, 'ConfigLoader now strips quotes from .env values');
-    }
-
     public function testRemoveActionUsesCallbackParameter(): void
     {
         $ref = new \ReflectionMethod(Hook::class, 'remove_action');

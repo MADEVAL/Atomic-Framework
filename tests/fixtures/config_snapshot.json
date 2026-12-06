@@ -1,0 +1,322 @@
+{
+    "APP_UUID": "de9b848a-d69f-42ae-b252-7dda458c0301",
+    "CACHE": "atomic",
+    "CACHE_CONFIG": {
+        "default": "folder",
+        "path": "{ATOMIC_DIR}/storage/framework/cache/",
+        "prefix": "atomic.",
+        "f3_hive_ttl": true
+    },
+    "CACHE_PREFIX": "atomic.",
+    "DOMAIN": "http://localhost:8000/",
+    "HOST": "localhost",
+    "SCHEME": "http",
+    "PORT": 8000,
+    "LANGUAGE": "en",
+    "ENCODING": "UTF-8",
+    "TZ": "Europe/Kyiv",
+    "APP_NAME": "Atomic",
+    "APP_KEY": "71d2b9b65208e039407c2a98700f691c",
+    "APP_ENCRYPTION_KEY": "IPq3VwwlyFd/N2u8BWZRgot/10sm6pJTd5eqlhdR9yc=",
+    "DEBUG_MODE": "false",
+    "DEBUG_LEVEL": "error",
+    "TELEMETRY_ACCESS_MODE": "none",
+    "TELEMETRY_ACCESS_ALLOWED_ROLES": [
+        "admin"
+    ],
+    "HTTP_ALLOWED_PRIVATE_HOSTS": [
+        "Atomic-Woo.local",
+        "shop.test"
+    ],
+    "TELEMETRY_STATS_ENABLED": true,
+    "TELEMETRY_STATS_RETENTION_DAYS": 35,
+    "TELEMETRY_STATS_EVENT_RETENTION_DAYS": 30,
+    "QUEUE_DRIVER": "redis",
+    "QUEUE_NAME": "default",
+    "TELEGRAM_BOT_TOKEN": "",
+    "TELEGRAM_CHAT_ID": "",
+    "UI": "{ATOMIC_DIR}/public/themes/",
+    "ENQ_UI_FIX": "{ATOMIC_DIR}/public/themes/",
+    "TEMP": "{ATOMIC_DIR}/storage/framework/cache/data/",
+    "LOGS": "{ATOMIC_DIR}/storage/logs/",
+    "LOCALES": "{ATOMIC_DIR}/engine/Atomic/Lang/locales/",
+    "FONTS": "{ATOMIC_DIR}/storage/framework/fonts/",
+    "FONTS_TEMP": "{ATOMIC_DIR}/storage/framework/cache/fonts/",
+    "MIGRATIONS": "{ATOMIC_DIR}/database/migrations/",
+    "MIGRATIONS_BUNDLED": "{ATOMIC_DIR}/database/migrations/atomic/",
+    "MIGRATIONS_CORE": "{ATOMIC_DIR}/engine/Atomic/Core/Database/Migrations/",
+    "SEEDS": "{ATOMIC_DIR}/database/seeds/",
+    "SEEDS_BUNDLED": "{ATOMIC_DIR}/database/seeds/atomic/",
+    "USER_PLUGINS": "{ATOMIC_DIR}/plugins/",
+    "FRAMEWORK_ROUTES": "{ATOMIC_DIR}/engine/Atomic/Core/Routes/",
+    "THEME": {
+        "ENQ_UI": "public/themes/",
+        "envname": "default"
+    },
+    "PORTS": {
+        "db": "3306",
+        "redis": "6379",
+        "memcached": "11211",
+        "mail": "587",
+        "ws": "8080"
+    },
+    "WS": {
+        "host": "0.0.0.0",
+        "client_host": "127.0.0.1",
+        "port": 8080,
+        "listen": "tcp://0.0.0.0:8080",
+        "url": "ws://127.0.0.1:8080"
+    },
+    "DB_CONFIG": {
+        "driver": "mysql",
+        "host": "127.0.0.1",
+        "port": "3306",
+        "db": "atomic_test",
+        "username": "atomic_test_user",
+        "password": "atomic_test_pass",
+        "unix_socket": "",
+        "charset": "utf8mb4",
+        "collation": "utf8mb4_general_ci",
+        "prefix": "atomic_"
+    },
+    "REDIS": {
+        "host": "127.0.0.1",
+        "port": "6379",
+        "password": "",
+        "db": 0,
+        "prefix": "atomic."
+    },
+    "MEMCACHED": {
+        "port": "11211",
+        "host": "127.0.0.1",
+        "username": "",
+        "password": "",
+        "prefix": "atomic."
+    },
+    "MUTEX": {
+        "driver": "redis"
+    },
+    "MAIL": {
+        "driver": "smtp",
+        "host": "127.0.0.1",
+        "port": "587",
+        "username": "",
+        "password": "",
+        "encryption": "tls",
+        "from_address": "no-reply@example.com",
+        "from_name": "Atomic"
+    },
+    "MAILER": {
+        "smtp": {
+            "host": "127.0.0.1",
+            "port": 587,
+            "scheme": "tls",
+            "user": "",
+            "pw": ""
+        },
+        "from_mail": "no-reply@example.com",
+        "from_name": "Atomic",
+        "force_tls": true
+    },
+    "SESSION_CONFIG": {
+        "driver": "db",
+        "lifetime": "259200",
+        "cookie": "Atomic_Session",
+        "kill_on_suspect": true,
+        "redis_prefix": "atomic.session."
+    },
+    "JAR": {
+        "lifetime": 259200,
+        "path": "/",
+        "domain": "",
+        "secure": false,
+        "httponly": true,
+        "samesite": "Lax"
+    },
+    "CORS": {
+        "headers": "Content-Type,Authorization",
+        "origin": "*",
+        "credentials": true,
+        "expose": "Authorization",
+        "ttl": 86400
+    },
+    "RATE_LIMITER": {
+        "fail": "open",
+        "policies": {
+            "default": {
+                "strategy": "fixed",
+                "key": "ip",
+                "limit": 60,
+                "window": 60
+            },
+            "api": {
+                "strategy": "fixed",
+                "key": "ip",
+                "limit": 100,
+                "window": 60
+            },
+            "user": {
+                "strategy": "sliding",
+                "key": "user",
+                "limit": 1000,
+                "window": 3600
+            },
+            "ai": {
+                "strategy": "concurrency",
+                "key": "user",
+                "limit": 2,
+                "window": 300
+            },
+            "search": {
+                "strategy": "sliding",
+                "key": "ip",
+                "limit": 30,
+                "window": 60
+            },
+            "auth_register_ip": {
+                "strategy": "fixed",
+                "key": "ip",
+                "limit": 10,
+                "window": 3600
+            },
+            "auth_register_credential": {
+                "strategy": "fixed",
+                "key": "ip",
+                "limit": 3,
+                "window": 86400
+            },
+            "auth_login_ip": {
+                "strategy": "fixed",
+                "key": "ip",
+                "limit": 20,
+                "window": 3600
+            },
+            "auth_login_credential": {
+                "strategy": "fixed",
+                "key": "ip",
+                "limit": 5,
+                "window": 1800
+            }
+        }
+    },
+    "QUOTA": {
+        "fail": "open",
+        "operations": [],
+        "quotas": []
+    },
+    "QUEUE": {
+        "db": {
+            "queues": {
+                "default": {
+                    "delay": 0,
+                    "priority": 10,
+                    "timeout": 20,
+                    "max_attempts": 3,
+                    "retry_delay": 5,
+                    "worker_cnt": 5,
+                    "ttl": 604800
+                }
+            }
+        },
+        "redis": {
+            "prefix": "atomic.queue.",
+            "queues": {
+                "default": {
+                    "delay": 0,
+                    "priority": 10,
+                    "timeout": 20,
+                    "max_attempts": 3,
+                    "retry_delay": 5,
+                    "worker_cnt": 5,
+                    "ttl": 604800
+                }
+            }
+        }
+    },
+    "AUTH_RATE_LIMIT": {
+        "max_attempts": 5,
+        "window_seconds": 300,
+        "lockout_seconds": 900
+    },
+    "i18n": {
+        "languages": [
+            "en",
+            "ru"
+        ],
+        "default": "en",
+        "url_mode": "prefix",
+        "ttl": 0,
+        "cookie": "lang",
+        "session": "lang"
+    },
+    "OAUTH": {
+        "google": {
+            "client_id": "fixture-google-client-id",
+            "client_secret": "fixture-google-client-secret",
+            "redirect_uri": "https://example.test/auth/google/callback"
+        },
+        "telegram": {
+            "bot_username": "fixture_bot",
+            "bot_token": "123456:fixture-telegram-token",
+            "callback_url": "/auth/telegram/fixture-callback",
+            "auth_max_age": 120
+        }
+    },
+    "LOG_CHANNELS": {
+        "default": "atomic",
+        "dumps_max_days": 30,
+        "channels": {
+            "atomic": {
+                "driver": "file",
+                "path": "atomic.log",
+                "level": "debug",
+                "max_days": 30
+            },
+            "error": {
+                "driver": "file",
+                "path": "error.log",
+                "level": "error",
+                "max_days": 90
+            },
+            "auth": {
+                "driver": "file",
+                "path": "auth.log",
+                "level": "info",
+                "max_days": 60
+            },
+            "queue_worker": {
+                "driver": "file",
+                "path": "queue_worker.log",
+                "level": "debug",
+                "max_days": 14
+            },
+            "queue_monitor": {
+                "driver": "file",
+                "path": "queue_monitor.log",
+                "level": "info",
+                "max_days": 14
+            }
+        }
+    },
+    "MONOPAY": {
+        "TOKEN": "",
+        "TEST_MODE": false,
+        "WEBHOOK_URL": "",
+        "REDIRECT_URL": ""
+    },
+    "ai": {
+        "openai": {
+            "api_key": ""
+        },
+        "groq": {
+            "api_key": ""
+        },
+        "openrouter": {
+            "api_key": ""
+        },
+        "globus": {
+            "api_key": ""
+        }
+    },
+    "CONFIG": []
+}

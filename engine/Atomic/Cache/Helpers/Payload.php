@@ -92,9 +92,11 @@ final class Payload
 
     private static function signing_key(): string
     {
-        $app = App::instance();
+        // Read the hive directly: get() falls back to the cache for a missing
+        // key, and the cache needs this key to sign, so it would loop forever.
+        $hive = App::instance()->hive();
         foreach (['APP_ENCRYPTION_KEY', 'APP_KEY', 'SEED'] as $key) {
-            $value = $app->get($key);
+            $value = $hive[$key] ?? null;
             if (is_string($value) && $value !== '') {
                 return $value;
             }

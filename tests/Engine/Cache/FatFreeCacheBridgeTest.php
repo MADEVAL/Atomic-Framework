@@ -5,7 +5,7 @@ namespace Tests\Engine\Cache;
 
 use Engine\Atomic\Cache\FatFreeCacheBridge;
 use Engine\Atomic\Core\CacheManager;
-use Engine\Atomic\Core\Config\ConfigLoader;
+use Engine\Atomic\Core\Config\PhpConfigLoader;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\ReflectionHelper;
 use Tests\Support\TempPath;
@@ -125,7 +125,7 @@ class FatFreeCacheBridgeParityMongoDb
 class FatFreeCacheBridgeTest extends TestCase
 {
     private \Base $f3;
-    private string $env_file;
+    private string $config_dir;
     private string $cache_dir = '';
     private string $original_cache_setting = '';
 
@@ -133,7 +133,7 @@ class FatFreeCacheBridgeTest extends TestCase
     {
         $this->f3 = \Base::instance();
         $this->original_cache_setting = (string)$this->f3->get('CACHE');
-        $this->env_file = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'atomic_f3_cache_' . uniqid() . '.env';
+        $this->config_dir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'atomic_f3_cache_config_' . uniqid() . DIRECTORY_SEPARATOR;
         ReflectionHelper::set(CacheManager::instance(), 'hive', []);
         ReflectionHelper::set(CacheManager::instance(), 'store', null);
     }
@@ -153,18 +153,27 @@ class FatFreeCacheBridgeTest extends TestCase
             return;
         }
 
-        if (is_file($this->env_file)) {
-            @unlink($this->env_file);
-        }
+        TempPath::remove($this->config_dir);
         if ($this->cache_dir !== '') {
             TempPath::remove($this->cache_dir);
         }
     }
 
-    private function loadEnv(array $lines): void
+    /** @param array<string, mixed> $cache config/cache.php contents */
+    private function loadCacheConfig(array $cache): void
     {
-        file_put_contents($this->env_file, implode("\n", $lines) . "\n");
-        (new ConfigLoader($this->f3))->load($this->env_file);
+        mkdir($this->config_dir);
+        file_put_contents($this->config_dir . 'cache.php', "<?php
+return " . var_export($cache, true) . ";
+");
+        $loader = new class($this->f3) extends PhpConfigLoader {
+            public function set_config_path(string $path): void
+            {
+                $this->config_path = $path;
+            }
+        };
+        $loader->set_config_path($this->config_dir);
+        $loader->load();
     }
 
     private function useNativeFolderCache(string $path, string $seed): \Cache
@@ -237,9 +246,9 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_folder_cache_setting_works_with_fat_free_cache_engine(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_folder_cache_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
         ]);
 
         $cache = \Cache::instance();
@@ -257,10 +266,10 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_fat_free_cache_singleton_is_atomic_bridge(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_folder_prefix_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
-            'CACHE_PREFIX=atomic.f3.',
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
+            'prefix' => 'atomic.f3.',
         ]);
 
         $cache = \Cache::instance();
@@ -274,10 +283,10 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_fat_free_cache_bridge_seed_cannot_override_atomic_prefix(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_seed_ignored_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
-            'CACHE_PREFIX=atomic.bridge.',
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
+            'prefix' => 'atomic.bridge.',
         ]);
 
         $cache = \Cache::instance();
@@ -300,9 +309,9 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_fat_free_cache_bridge_only_enables_for_atomic_sentinel(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_strict_sentinel_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
         ]);
 
         $cache = \Cache::instance();
@@ -333,9 +342,9 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_set_existing_key_preserves_original_fat_free_ttl(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_ttl_preserve_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
         ]);
 
         $cache = \Cache::instance();
@@ -357,9 +366,9 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_reset_with_suffix_is_ignored_for_atomic_bridge(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_folder_suffix_reset_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
         ]);
 
         $cache = \Cache::instance();
@@ -377,9 +386,9 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_fat_free_hive_ttl_values_are_stored_in_atomic_cache(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_hive_cache_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
         ]);
 
         $this->f3->set('ATOMIC_F3_HIVE_VALUE', 'from-f3', 60);
@@ -400,9 +409,9 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_fat_free_hive_devoid_and_clear_use_atomic_cache(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_hive_clear_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
         ]);
 
         $key = 'ATOMIC_F3_CLEAR_VALUE';
@@ -421,9 +430,9 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_fat_free_route_cache_uses_atomic_cache(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_route_cache_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
         ]);
 
         $this->f3->clear('ROUTES');
@@ -457,9 +466,9 @@ class FatFreeCacheBridgeTest extends TestCase
         }
 
         $this->cache_dir = TempPath::make_dir('atomic_f3_sql_cache_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
         ]);
 
         $db = new \DB\SQL('sqlite::memory:');
@@ -482,9 +491,9 @@ class FatFreeCacheBridgeTest extends TestCase
         }
 
         $this->cache_dir = TempPath::make_dir('atomic_f3_schema_cache_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
         ]);
 
         $db = new \DB\SQL('sqlite::memory:');
@@ -505,9 +514,9 @@ class FatFreeCacheBridgeTest extends TestCase
         mkdir($ui_dir, 0755, true);
         file_put_contents($ui_dir . 'plain.php', 'view <?php echo $name; ?>');
 
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
         ]);
         $this->f3->set('UI', $ui_dir);
         $this->f3->set('name', 'atomic');
@@ -527,9 +536,9 @@ class FatFreeCacheBridgeTest extends TestCase
         mkdir($ui_dir, 0755, true);
         file_put_contents($ui_dir . 'template.htm', 'preview {{ @name }}');
 
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
         ]);
         $this->f3->set('UI', $ui_dir);
         $this->f3->set('name', 'atomic');
@@ -545,9 +554,9 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_fat_free_cache_backed_session_uses_atomic_cache_calls(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_session_cache_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
         ]);
         $this->f3->set('JAR.expire', 60);
 
@@ -903,9 +912,9 @@ class FatFreeCacheBridgeTest extends TestCase
         $native_dir = $this->cache_dir . 'native' . DIRECTORY_SEPARATOR;
         $atomic_dir = $this->cache_dir . 'atomic' . DIRECTORY_SEPARATOR;
 
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $atomic_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $atomic_dir,
         ]);
 
         $native = new \Cache('folder=' . $native_dir);
@@ -959,9 +968,9 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_config_load_keeps_cache_store_lazy_until_first_use(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_bridge_lazy_boot_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
         ]);
 
         // Store must stay unresolved until first use.
@@ -977,10 +986,10 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_bridge_hive_var_lookup_on_unresolved_store_stays_lazy(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_bridge_lazy_var_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
-            'CACHE_F3_HIVE_TTL=false',
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
+            'f3_hive_ttl' => false,
         ]);
 
         $cache = \Cache::instance();
@@ -996,9 +1005,9 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_bridge_non_var_lookup_on_unresolved_store_resolves_it(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_bridge_lazy_url_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
         ]);
 
         $cache = \Cache::instance();
@@ -1012,10 +1021,10 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_bridge_hive_var_lookup_resolves_store_when_f3_hive_ttl_enabled(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_bridge_hive_ttl_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
-            'CACHE_F3_HIVE_TTL=true',
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
+            'f3_hive_ttl' => true,
         ]);
 
         $cache = \Cache::instance();
@@ -1036,10 +1045,10 @@ class FatFreeCacheBridgeTest extends TestCase
     public function test_bridge_hive_var_lookup_stays_lazy_when_disabled(): void
     {
         $this->cache_dir = TempPath::make_dir('atomic_f3_bridge_hive_ttl_off_');
-        $this->loadEnv([
-            'CACHE_DRIVER=folder',
-            'CACHE_PATH=' . $this->cache_dir,
-            'CACHE_F3_HIVE_TTL=false',
+        $this->loadCacheConfig([
+            'default' => 'folder',
+            'path' => $this->cache_dir,
+            'f3_hive_ttl' => false,
         ]);
 
         $cache = \Cache::instance();

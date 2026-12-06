@@ -8,7 +8,6 @@ use Engine\Atomic\Exceptions\ExceptionHandler;
 use Engine\Atomic\Exceptions\HttpException;
 use Engine\Atomic\Exceptions\NotFoundException;
 use Engine\Atomic\Exceptions\ForbiddenException;
-use Engine\Atomic\Core\Config\V2\Config;
 use Engine\Atomic\Http\Response;
 use PHPUnit\Framework\TestCase;
 
@@ -20,7 +19,7 @@ final class ExceptionHandlerTest extends TestCase
     protected function setUp(): void
     {
         $this->logEntries = [];
-        $config = new Config(['DEBUG_MODE' => false]);
+        $debug = false;
 
         $logManager = new class($this->logEntries) {
             public function __construct(private array &$log) {}
@@ -32,7 +31,7 @@ final class ExceptionHandlerTest extends TestCase
             }
         };
 
-        $this->handler = new ExceptionHandler($config, $logManager);
+        $this->handler = new ExceptionHandler($debug, $logManager);
     }
 
     public function test_handles_http_exception_returns_json_when_ajax(): void
@@ -90,8 +89,8 @@ final class ExceptionHandlerTest extends TestCase
 
     public function test_debug_mode_shows_details(): void
     {
-        $config = new Config(['DEBUG_MODE' => true]);
-        $handler = new ExceptionHandler($config, new class {
+        $debug = true;
+        $handler = new ExceptionHandler($debug, new class {
             public function error(...$args): void {}
             public function warning(...$args): void {}
         });

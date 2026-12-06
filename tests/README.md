@@ -54,7 +54,7 @@ Credentials are configured in three places (fallback chain):
 |----------|--------|----------|
 | 1 (highest) | Environment variables | `DB_HOST`, `DB_PORT`, `DB_DB`, `DB_USERNAME`, `DB_PASSWORD` |
 | 2 | phpunit.xml `<php><env>` | `tests/phpunit.xml:26-31` |
-| 3 | `.env` fixture | `tests/fixtures/.env:21-28` |
+| 3 | Repo-root `.env` | `ATOMIC_ENV`, parsed with `Env::parse()` |
 | 4 (lowest) | TestConfig defaults | `tests/Support/TestConfig.php:54-66` |
 
 To override credentials, set environment variables before running:
@@ -159,8 +159,6 @@ TOTAL: 1449
 
 | Test | Root Cause |
 |------|-----------|
-| `ConfigParityTest` (5 failures) | Boolean inconsistency between `.env` and PHP config loaders — `"false"` → `false` vs `(bool)"false"` → `true` |
-| `ConfigLoaderTest::test_load_enables_f3_cache_bridge_for_folder_cache` | Cache bridge state mismatch |
 | `SeederTest` (2 failures) | String mismatch in error messages |
 | `PluginManagerTest::test_routes_registered_lifecycle_hook_receives_source_and_files` | Array comparison mismatch |
 
@@ -223,7 +221,7 @@ class MyTest extends TestCase
 ### Database Config Priority
 
 ```
-Environment variable > phpunit.xml <env> > tests/fixtures/.env > TestConfig defaults
+Environment variable > phpunit.xml <env> > repo-root .env > TestConfig defaults
 ```
 
 ### Test Database Tables

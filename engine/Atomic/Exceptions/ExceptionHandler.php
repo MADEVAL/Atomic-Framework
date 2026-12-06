@@ -4,14 +4,13 @@ declare(strict_types=1);
 namespace Engine\Atomic\Exceptions;
 if (!defined('ATOMIC_START')) exit;
 
-use Engine\Atomic\Core\Config\V2\Config;
 use Engine\Atomic\Http\Response;
 
 final class ExceptionHandler
 {
     /** @param object $logger Must have error() and warning() methods */
     public function __construct(
-        private readonly Config $config,
+        private readonly bool $debug,
         private readonly object $logger,
     ) {}
 
@@ -49,7 +48,7 @@ final class ExceptionHandler
 
     private function renderServerError(\Throwable $e, bool $expectsJson): Response
     {
-        if ($this->config->bool('DEBUG_MODE')) {
+        if ($this->debug) {
             $message = $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine();
             if ($expectsJson) {
                 return Response::json(['error' => $message, 'trace' => $e->getTraceAsString()], 500);

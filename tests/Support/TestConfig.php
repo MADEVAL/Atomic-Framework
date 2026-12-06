@@ -5,6 +5,7 @@ namespace Tests\Support;
 
 use Engine\Atomic\Core\App;
 use Engine\Atomic\Core\CacheManager;
+use Engine\Atomic\Core\Config\Env;
 use Engine\Atomic\Core\ConnectionManager;
 use Engine\Atomic\Core\ID;
 use Tests\Support\ReflectionHelper;
@@ -32,14 +33,8 @@ final class TestConfig
                     continue;
                 }
 
-                foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
-                    $line = trim($line);
-                    if ($line === '' || $line[0] === '#' || !str_contains($line, '=')) {
-                        continue;
-                    }
-
-                    [$env_key, $env_value] = explode('=', $line, 2);
-                    $env[trim($env_key)] = trim(explode('#', $env_value, 2)[0]);
+                foreach (Env::parse($path) as $env_key => $env_value) {
+                    $env[$env_key] = preg_match('/^(["\'])(.*)\1$/s', $env_value, $m) === 1 ? $m[2] : $env_value;
                 }
 
                 break;

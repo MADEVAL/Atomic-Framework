@@ -15,7 +15,7 @@ class DatabaseServiceProviderTest extends TestCase
     protected function setUp(): void
     {
         PlatformGuard::requireMySql();
-        // Re-apply test config: ConfigLoader rebuilds the hive with empty DB creds.
+        // Re-apply test config: the config loader rebuilds the hive with empty DB creds.
         TestConfig::apply(\Base::instance(), ['app_uuid' => false]);
         ConnectionManager::instance()->close();
     }
