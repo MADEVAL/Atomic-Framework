@@ -6,6 +6,8 @@ namespace Tests\Engine\Core\Config;
 use Engine\Atomic\Auth\ConfigUserStore;
 use Engine\Atomic\Cache\Drivers\Redis as RedisCache;
 use Engine\Atomic\Core\CacheManager;
+use Engine\Atomic\Core\Config\ConfigException;
+use Engine\Atomic\Core\Config\Env;
 use Engine\Atomic\Core\Config\PhpConfigLoader;
 use Engine\Atomic\Core\ConnectionManager;
 use Engine\Atomic\Quota\QuotaLimiter;
@@ -422,6 +424,147 @@ final class PhpConfigLoaderTest extends TestCase
         $this->assertSame(['host' => 'db.example.com', 'port' => 3306], $loader->public_cfg_nested('database', 'connections.mysql'));
         $this->assertSame('db.example.com', $loader->public_cfg_nested('database', 'connections.mysql.host'));
         $this->assertSame('fallback', $loader->public_cfg_nested('database', 'connections.mysql.missing', 'fallback'));
+    }
+
+    // ── Validation ──
+
+    /** @param array<string, array<mixed>|string> $files */
+    private function assert_config_error(array $files, string $message): ConfigException
+    {
+        try {
+            $this->load($files);
+        } catch (ConfigException $e) {
+            $this->assertContains($message, $e->errors(), $e->getMessage());
+            return $e;
+        }
+        $this->fail("Expected ConfigException: {$message}");
+    }
+
+    public function test_skeleton_config_loads_without_errors(): void
+    {
+        Env::reset();
+        $loader = new PhpConfigLoader($this->f3, false);
+
+        $this->assertArrayHasKey('app', $loader->load());
+    }
+
+    #[DataProvider('invalid_values')]
+    public function test_load_rejects_invalid_values(array $files, string $message): void
+    {
+        $this->assert_config_error($files, $message);
+    }
+
+    public static function invalid_values(): array
+    {
+        return [
+            'bool word' => [['app' => ['debug' => 'maybe']], "config/app.php: 'debug' must be a boolean, got string"],
+            'bool int' => [['session' => ['cookie_secure' => 2]], "config/session.php: 'cookie_secure' must be a boolean, got int"],
+            'int text' => [['session' => ['lifetime' => 'abc']], "config/session.php: 'lifetime' must be an integer >= 0, got string"],
+            'int float' => [['app' => ['cors' => ['ttl' => 1.5]]], "config/app.php: 'cors.ttl' must be an integer >= 0, got float"],
+            'negative int' => [['logging' => ['dumps_max_days' => -1]], "config/logging.php: 'dumps_max_days' must be an integer >= 0, got int"],
+            'port range' => [['database' => ['redis' => ['port' => 70000]]], "config/database.php: 'redis.port' must be an integer between 1 and 65535, got int"],
+            'string array' => [['database' => ['connections' => ['mysql' => ['password' => ['x']]]]], "config/database.php: 'connections.mysql.password' must be a string, got array"],
+            'string bool' => [['app' => ['key' => true]], "config/app.php: 'key' must be a string, got bool"],
+            'list of strings' => [['app' => ['telemetry' => ['access_allowed_roles' => ['admin', 3]]]], "config/app.php: 'telemetry.access_allowed_roles' must be a list of strings, got array"],
+            'array' => [['logging' => ['channels' => 'atomic']], "config/logging.php: 'channels' must be an array, got string"],
+            'cache driver' => [['cache' => ['default' => 'memcache']], "config/cache.php: 'default' must be one of 'redis', 'memcached', 'folder', 'db', got 'memcache'"],
+            'telemetry mode' => [['app' => ['telemetry' => ['access_mode' => 'public']]], "config/app.php: 'telemetry.access_mode' must be one of 'config', 'auth', 'none', got 'public'"],
+            'session driver' => [['session' => ['driver' => 'file']], "config/session.php: 'driver' must be one of 'db', 'redis', got 'file'"],
+            'queue driver' => [['queue' => ['driver' => 'sqs']], "config/queue.php: 'driver' must be one of 'db', 'redis', got 'sqs'"],
+            'samesite' => [['session' => ['cookie_samesite' => 'Loose']], "config/session.php: 'cookie_samesite' must be one of 'Lax', 'Strict', 'None', got 'Loose'"],
+            'mail encryption' => [['mail' => ['encryption' => 'starttls']], "config/mail.php: 'encryption' must be one of 'tls', 'ssl', '', got 'starttls'"],
+            'url mode' => [['i18n' => ['i18n' => ['url_mode' => 'path']]], "config/i18n.php: 'i18n.url_mode' must be one of 'prefix', 'param', 'none', got 'path'"],
+            'i18n default' => [['i18n' => ['i18n' => ['languages' => ['en'], 'default' => 'de']]], "config/i18n.php: 'i18n.default' must be one of 'i18n.languages'"],
+            'timezone' => [['app' => ['timezone' => 'Mars/Base']], "config/app.php: 'timezone' must be a valid timezone identifier, got 'Mars/Base'"],
+            'rate limiter fail' => [['rate_limiter' => ['fail' => 'half']], "config/rate_limiter.php: 'fail' must be one of 'open', 'closed', got 'half'"],
+            'policy key missing' => [['rate_limiter' => ['policies' => ['api' => ['strategy' => 'fixed', 'key' => 'ip', 'limit' => 5]]]], "config/rate_limiter.php: 'policies.api.window' is required"],
+            'policy strategy' => [['rate_limiter' => ['policies' => ['api' => ['strategy' => 'leaky', 'key' => 'ip', 'limit' => 5, 'window' => 60]]]], "config/rate_limiter.php: 'policies.api.strategy' must be one of 'fixed', 'sliding', 'cooldown', 'concurrency', got 'leaky'"],
+            'default connection' => [['database' => ['default' => 'pgsql', 'connections' => ['mysql' => ['driver' => 'mysql']]]], "config/database.php: 'default' names connection 'pgsql', which is not defined in 'connections'"],
+            'unknown key' => [['app' => ['debgu' => true]], "config/app.php: unknown key 'debgu' (app settings belong in their own config/<name>.php, read via CONFIG)"],
+            'unknown nested key' => [['app' => ['paths' => ['uii' => 'x/']]], "config/app.php: unknown key 'paths.uii'"],
+            'unknown queue key' => [['queue' => ['database' => ['queues' => []]]], "config/queue.php: unknown key 'database' (app settings belong in their own config/<name>.php, read via CONFIG)"],
+            'unknown queue setting' => [['queue' => ['db' => ['queues' => ['default' => ['batch_size' => 10]]]]], "config/queue.php: unknown key 'db.queues.default.batch_size'"],
+            'unknown key under a read group' => [['tools' => ['ai' => ['openai' => ['apikey' => 'x']]]], "config/tools.php: unknown key 'ai.openai.apikey'"],
+            'framework file not array' => [['app' => "<?php\nreturn 'x';\n"], 'config/app.php must return an array'],
+            'custom file not array' => [['billing' => "<?php\nreturn 'x';\n"], 'config/billing.php must return an array'],
+        ];
+    }
+
+    public function test_load_reports_every_error_at_once_and_leaves_hive_untouched(): void
+    {
+        $this->f3->set('APP_NAME', 'Before');
+
+        $e = $this->assert_config_error(
+            ['app' => ['name' => 'After', 'debug' => 'maybe', 'cors' => ['ttl' => 'x']]],
+            "config/app.php: 'debug' must be a boolean, got string",
+        );
+
+        $this->assertContains("config/app.php: 'cors.ttl' must be an integer >= 0, got string", $e->errors());
+        $this->assertStringStartsWith("Invalid configuration:\n  - ", $e->getMessage());
+        $this->assertSame('Before', $this->f3->get('APP_NAME'));
+    }
+
+    public function test_load_collects_env_type_errors_with_their_config_file(): void
+    {
+        putenv('ATOMIC_LOADER_TEST_PORT=abc');
+        try {
+            $this->assert_config_error(
+                ['mail' => "<?php
+return ['port' => env_int('ATOMIC_LOADER_TEST_PORT', 587)];
+", 'app' => ['debug' => 'maybe']],
+                'config/mail.php: .env ATOMIC_LOADER_TEST_PORT must be an integer',
+            );
+        } finally {
+            putenv('ATOMIC_LOADER_TEST_PORT');
+        }
+    }
+
+    public function test_type_errors_never_include_the_value(): void
+    {
+        try {
+            $this->load(['database' => ['connections' => ['mysql' => ['password' => ['s3cr3t-value']]]]]);
+            $this->fail('Expected ConfigException');
+        } catch (ConfigException $e) {
+            $this->assertStringNotContainsString('s3cr3t-value', $e->getMessage());
+        }
+    }
+
+    public function test_arrays_passed_on_whole_accept_any_keys(): void
+    {
+        $this->load([
+            'logging' => ['channels' => ['custom' => ['driver' => 'file', 'anything' => true]]],
+            'database' => ['connections' => ['mysql' => ['driver' => 'mysql'], 'reporting' => ['driver' => 'mysql', 'extra' => 1]]],
+            'auth' => ['anything' => true],
+        ]);
+
+        $this->assertSame(['driver' => 'file', 'anything' => true], $this->f3->get('LOG_CHANNELS.channels.custom'));
+    }
+
+    public function test_load_accepts_castable_scalars(): void
+    {
+        $this->load([
+            'app' => ['debug' => 'true', 'cors' => ['ttl' => '600', 'credentials' => 1], 'telemetry' => ['access_mode' => ' AUTH ']],
+            'session' => ['cookie_samesite' => 'strict', 'kill_on_suspect' => 'off'],
+            'tools' => ['telegram' => ['chat_id' => -100123]],
+            'database' => ['connections' => ['mysql' => ['port' => '3307']], 'mutex' => ['driver' => '']],
+        ]);
+
+        $this->assertSame('true', $this->f3->get('DEBUG_MODE'));
+        $this->assertSame(600, $this->f3->get('CORS.ttl'));
+        $this->assertTrue($this->f3->get('CORS.credentials'));
+        $this->assertSame('auth', $this->f3->get('TELEMETRY_ACCESS_MODE'));
+        $this->assertSame('Strict', $this->f3->get('JAR.samesite'));
+        $this->assertFalse($this->f3->get('SESSION_CONFIG.kill_on_suspect'));
+        $this->assertSame('-100123', $this->f3->get('TELEGRAM_CHAT_ID'));
+        $this->assertSame('3307', $this->f3->get('DB_CONFIG.port'));
+        $this->assertSame('', $this->f3->get('MUTEX.driver'));
+    }
+
+    public function test_load_leaves_non_framework_files_unchecked(): void
+    {
+        $this->load(['auth' => ['providers' => [], 'password_timeout' => 10800, 'anything' => true]]);
+
+        $this->assertSame('', $this->f3->get('OAUTH.google.client_id'));
     }
 
     private function skip_if_redis_unavailable(): void

@@ -8,6 +8,7 @@ if (!defined('ATOMIC_START')) {
     exit;
 }
 
+use Engine\Atomic\Core\Config\ConfigException;
 use Engine\Atomic\Core\Config\ConfigSchema;
 use Engine\Atomic\Core\Config\Env;
 use Engine\Atomic\Core\Config\PhpConfigLoader;
@@ -49,7 +50,11 @@ final class Bootstrap
         if ($health) {
             self::run_health_check($atomic);
         }
-        self::load_configuration($atomic);
+        try {
+            self::load_configuration($atomic);
+        } catch (ConfigException $e) {
+            self::render_configuration_errors($e->errors(), false);
+        }
         self::validate_configuration($atomic);
 
         $application = App::instance($atomic);
@@ -292,6 +297,17 @@ final class Bootstrap
             BootstrapConfigurationErrorRenderer::render_web($errors, $debug);
             exit(1);
         }
+    }
+
+    /** @param list<string> $errors */
+    private static function render_configuration_errors(array $errors, bool $debug): never
+    {
+        if (PHP_SAPI === 'cli') {
+            BootstrapConfigurationErrorRenderer::render_cli($errors);
+        } else {
+            BootstrapConfigurationErrorRenderer::render_web($errors, $debug);
+        }
+        exit(1);
     }
 
     private static function is_health_request(\Base $atomic): bool

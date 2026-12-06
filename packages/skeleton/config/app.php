@@ -21,7 +21,6 @@ return [
     'theme'        => 'default',
     'encoding'     => 'UTF-8',
     'language'     => 'en',
-    'fallback'     => 'en',
     'debug'        => env_bool('DEBUG_MODE', false),
     'debug_level'  => 'error',
     'http' => [
@@ -29,7 +28,6 @@ return [
         // e.g. ['atomic-woo.local']. Only applies while 'debug' is true.
         'allowed_private_hosts' => [],
     ],
-    'escape'       => true,
     'telemetry' => [
         'access_mode'          => 'none',
         'access_allowed_roles' => ['admin'],

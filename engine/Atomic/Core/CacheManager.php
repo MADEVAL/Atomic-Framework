@@ -37,6 +37,12 @@ class CacheManager
         self::DRIVER_FOLDER,
     ];
     
+    /** @return list<string> */
+    public static function supported_drivers(): array
+    {
+        return self::SUPPORTED_DRIVERS;
+    }
+
     public static function supports_driver(string $driver): bool
     {
         return in_array(strtolower(trim($driver)), self::SUPPORTED_DRIVERS, true);

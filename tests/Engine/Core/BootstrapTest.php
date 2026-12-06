@@ -7,6 +7,7 @@ namespace Tests\Engine\Core;
 use Engine\Atomic\Core\Bootstrap;
 use Engine\Atomic\Core\Config\ConfigSchema;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\TempPath;
 
 final class BootstrapTest extends TestCase
 {
@@ -83,5 +84,49 @@ final class BootstrapTest extends TestCase
             $atomic->set('PATH', $original_path);
             $atomic->set('VERB', $original_verb);
         }
+    }
+
+    public function test_boot_stops_with_every_invalid_config_value_listed(): void
+    {
+        $directory = sys_get_temp_dir() . '/atomic-boot-config-' . bin2hex(random_bytes(6));
+        mkdir($directory);
+        file_put_contents($directory . '/.env', "APP_PORT_TEST=abc\n");
+        file_put_contents($directory . '/app.php', "<?php return ['debug' => 'maybe', 'debgu' => true];");
+        file_put_contents($directory . '/mail.php', "<?php return ['port' => env_int('APP_PORT_TEST', 587)];");
+        $constants = [
+            'ATOMIC_START' => 1, 'ATOMIC_DIR' => $directory, 'ATOMIC_ROOT' => $directory,
+            'ATOMIC_ENGINE' => ATOMIC_ENGINE, 'ATOMIC_FRAMEWORK' => ATOMIC_FRAMEWORK,
+            'ATOMIC_SUPPORT' => ATOMIC_SUPPORT, 'ATOMIC_CONFIG' => $directory . '/',
+            'ATOMIC_ENV' => $directory . '/.env',
+        ];
+        $code = '';
+        foreach ($constants as $name => $value) {
+            $code .= 'define(' . var_export($name, true) . ',' . var_export($value, true) . ');';
+        }
+        $code .= 'require ' . var_export(ATOMIC_VENDOR . 'autoload.php', true) . ';';
+        $code .= '\Engine\Atomic\Core\Bootstrap::boot();';
+
+        try {
+            $process = proc_open([PHP_BINARY, '-d', 'display_errors=1', '-r', $code, 'version'], [
+                1 => ['pipe', 'w'], 2 => ['pipe', 'w'],
+            ], $pipes);
+            $this->assertIsResource($process);
+            $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            $status = proc_close($process);
+        } finally {
+            foreach (['.env', 'app.php', 'mail.php'] as $file) {
+                @unlink($directory . '/' . $file);
+            }
+            TempPath::remove($directory);
+        }
+
+        $this->assertSame(1, $status, $output);
+        $this->assertStringContainsString('[Atomic] Application configuration error', $output);
+        $this->assertStringContainsString(" - config/mail.php: .env APP_PORT_TEST must be an integer", $output);
+        $this->assertStringContainsString(" - config/app.php: 'debug' must be a boolean, got string", $output);
+        $this->assertStringContainsString(" - config/app.php: unknown key 'debgu'", $output);
+        $this->assertStringNotContainsString('Stack trace', $output);
     }
 }

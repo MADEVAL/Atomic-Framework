@@ -3,7 +3,6 @@ declare(strict_types=1);
 if (!defined('ATOMIC_START')) exit;
 
 return [
-    'log'          => 'storage/logs/',
     'default'      => 'atomic',
     'dumps_max_days' => 30,
     'channels'     => [

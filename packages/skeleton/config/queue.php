@@ -5,7 +5,7 @@ if (!defined('ATOMIC_START')) exit;
 return [
     'driver' => env_string('QUEUE_DRIVER', 'redis'), // db | redis
     'name'   => 'default',
-    'database' => [
+    'db' => [
         'queues' => [
             'default' => [
                 'delay'        => 0,
@@ -14,7 +14,6 @@ return [
                 'max_attempts' => 3,
                 'retry_delay'  => 5,
                 'worker_cnt'   => 5,
-                'batch_size'   => 10,
                 'ttl'          => 604800,
             ],
         ],
@@ -28,7 +27,6 @@ return [
                 'max_attempts' => 3,
                 'retry_delay'  => 5,
                 'worker_cnt'   => 5,
-                'batch_size'   => 10,
                 'ttl'          => 604800,
             ],
         ],
