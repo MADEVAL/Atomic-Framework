@@ -39,6 +39,9 @@ use Engine\Atomic\Enums\Role;
 SysEvents::instance()->init();
 SysHooks::instance()->init();
 
+// Config: read secrets from .env inside config/*.php
+function env(string $key, mixed $default = null): mixed { return \Engine\Atomic\Core\Config\Env::get($key, $default); }
+
 // Hook functions
 function add_action(string|\UnitEnum $tag, callable $callback, int $priority = 10, int $accepted_args = 1): bool { return AH::instance()->add_action($tag, $callback, $priority, $accepted_args);}
 function has_action(string|\UnitEnum $tag, ?callable $callback = null): bool {return AH::instance()->has_action($tag, $callback);}
