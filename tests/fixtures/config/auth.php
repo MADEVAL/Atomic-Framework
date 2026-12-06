@@ -13,13 +13,13 @@ return [
     'password_confirm' => true,
     'oauth' => [
         'google' => [
-            'client_id'     => env('OAUTH_GOOGLE_CLIENT_ID', ''),
-            'client_secret' => env('OAUTH_GOOGLE_CLIENT_SECRET', ''),
-            'redirect_uri'  => env('OAUTH_GOOGLE_REDIRECT_URI', ''),
+            'client_id'     => env_string('OAUTH_GOOGLE_CLIENT_ID', ''),
+            'client_secret' => env_string('OAUTH_GOOGLE_CLIENT_SECRET', ''),
+            'redirect_uri'  => env_string('OAUTH_GOOGLE_REDIRECT_URI', ''),
         ],
         'telegram' => [
-            'bot_username'  => env('OAUTH_TELEGRAM_BOT_USERNAME', ''),
-            'bot_token'     => env('OAUTH_TELEGRAM_BOT_TOKEN', ''),
+            'bot_username'  => env_string('OAUTH_TELEGRAM_BOT_USERNAME', ''),
+            'bot_token'     => env_string('OAUTH_TELEGRAM_BOT_TOKEN', ''),
             'callback_url'  => '/auth/telegram/fixture-callback',
             'auth_max_age'  => 120, // seconds signed login data stays valid (1..86400)
         ],

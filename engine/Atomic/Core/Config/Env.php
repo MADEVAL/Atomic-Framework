@@ -43,6 +43,57 @@ final class Env
         };
     }
 
+    /**
+     * Text value. An unquoted keyword (true/false) is a type error: quote it.
+     *
+     * @throws ConfigException
+     */
+    public static function string(string $key, string $default = ''): string
+    {
+        $value = self::get($key);
+        if ($value === null) {
+            return $default;
+        }
+        if (!is_string($value)) {
+            throw new ConfigException([".env {$key} must be a string (quote it to keep a literal true/false)"]);
+        }
+        return $value;
+    }
+
+    /** @throws ConfigException */
+    public static function int(string $key, int $default): int
+    {
+        $value = self::get($key);
+        if ($value === null) {
+            return $default;
+        }
+        if (!is_string($value) || preg_match('/^[+-]?\d+$/', $value) !== 1) {
+            throw new ConfigException([".env {$key} must be an integer"]);
+        }
+        return (int)$value;
+    }
+
+    /**
+     * true/false, 1/0, yes/no, on/off.
+     *
+     * @throws ConfigException
+     */
+    public static function bool(string $key, bool $default): bool
+    {
+        $value = self::get($key);
+        if ($value === null) {
+            return $default;
+        }
+        if (is_bool($value)) {
+            return $value;
+        }
+        $bool = is_string($value) ? filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) : null;
+        if ($bool === null || $value === '') {
+            throw new ConfigException([".env {$key} must be a boolean (true/false, 1/0, yes/no, on/off)"]);
+        }
+        return $bool;
+    }
+
     /** @return array<string, string> */
     public static function parse(string $file): array
     {

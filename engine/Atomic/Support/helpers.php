@@ -41,6 +41,10 @@ SysHooks::instance()->init();
 
 // Config: read secrets from .env inside config/*.php
 function env(string $key, mixed $default = null): mixed { return \Engine\Atomic\Core\Config\Env::get($key, $default); }
+// Typed readers: throw ConfigException when the .env value has the wrong type.
+function env_string(string $key, string $default = ''): string { return \Engine\Atomic\Core\Config\Env::string($key, $default); }
+function env_int(string $key, int $default): int { return \Engine\Atomic\Core\Config\Env::int($key, $default); }
+function env_bool(string $key, bool $default): bool { return \Engine\Atomic\Core\Config\Env::bool($key, $default); }
 
 // Hook functions
 function add_action(string|\UnitEnum $tag, callable $callback, int $priority = 10, int $accepted_args = 1): bool { return AH::instance()->add_action($tag, $callback, $priority, $accepted_args);}

@@ -3,7 +3,7 @@ declare(strict_types=1);
 if (!defined('ATOMIC_START')) exit;
 
 return [
-    'default'  => env('CACHE_DRIVER', 'folder'),
+    'default'  => env_string('CACHE_DRIVER', 'folder'),
     'path'     => 'storage/framework/cache/',
     'prefix'   => 'atomic.',
     'server'   => 'localhost',

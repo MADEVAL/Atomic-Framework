@@ -12,17 +12,17 @@ if (!defined('ATOMIC_START')) exit;
 */
 
 return [
-    'name'         => env('APP_NAME', 'Atomic'),
-    'key'          => env('APP_KEY', ''),
-    'uuid'         => env('APP_UUID', ''),
-    'encryption_key' => env('APP_ENCRYPTION_KEY', ''),
-    'domain'       => env('DOMAIN', ''),
+    'name'         => env_string('APP_NAME', 'Atomic'),
+    'key'          => env_string('APP_KEY', ''),
+    'uuid'         => env_string('APP_UUID', ''),
+    'encryption_key' => env_string('APP_ENCRYPTION_KEY', ''),
+    'domain'       => env_string('DOMAIN', ''),
     'timezone'     => 'UTC',
     'theme'        => 'default',
     'encoding'     => 'UTF-8',
     'language'     => 'en',
     'fallback'     => 'en',
-    'debug'        => env('DEBUG_MODE', false),
+    'debug'        => env_bool('DEBUG_MODE', false),
     'debug_level'  => 'error',
     'http' => [
         // Exact hostnames public-only HTTP requests may reach on private addresses,
