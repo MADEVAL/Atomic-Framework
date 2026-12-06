@@ -7,7 +7,7 @@ if (!defined('ATOMIC_START')) exit;
 | Application Configuration
 |--------------------------------------------------------------------------
 |
-| Secrets and per-machine values come from .env via env().
+| Secrets and per-machine values come from .env via env_string()/env_int()/env_bool().
 |
 */
 

@@ -68,7 +68,7 @@ composer require globus-studio/atomic-framework
 
 | Category | Highlights |
 |----------|-----------|
-| **Core** | Fluent bootstrap, dual config loaders (`.env` / PHP arrays), preflight environment checks |
+| **Core** | Fluent bootstrap, validated `config/*.php` with typed `.env` secrets, preflight environment checks |
 | **Auth** | Bcrypt hashing, session binding (IP + User-Agent), dual rate limiting (IP + credential), OAuth 2.0 (Google), Telegram Login Widget, admin impersonation with audit trail |
 | **Database** | MySQL via PDO, Redis, Memcached — managed through `ConnectionManager` with health-check pings |
 | **Migrations** | Timestamp-based migration system with batch tracking, rollback support, plugin migration auto-discovery |

@@ -11,7 +11,7 @@ use Engine\Atomic\Core\Config\PhpConfigLoader;
 
 $f3 = \Base::instance();
 
-// Secrets first, so config/*.php can read them with env().
+// Secrets first, so config/*.php can read them with env_string()/env_int()/env_bool().
 Env::load(ATOMIC_ENV);
 (new PhpConfigLoader($f3))->load();
 

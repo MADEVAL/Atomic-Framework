@@ -72,9 +72,9 @@ config_loaded → register_logger → register_exception_handler → prefly
 
 ## Configuration
 
-Settings live in `config/*.php`; secrets and per-machine values live in `.env`. Bootstrap loads `.env` into `Config\Env`, then `PhpConfigLoader` reads `config/*.php`, which pulls secrets with `env('KEY', default)`.
+Settings live in `config/*.php`; secrets and per-machine values live in `.env`. Bootstrap loads `.env` into `Config\Env`, then `PhpConfigLoader` reads `config/*.php`, which pulls secrets with the typed `env_string()`/`env_int()`/`env_bool()` readers. The loader validates types, allowed values and unknown keys in framework files and stops boot with a `ConfigException` listing every error (see `docs/config.md`).
 
-Config values become F3 variables (accessible via `$atomic->get('KEY')`). The skeleton `.env.example` lists every key the default config reads. For tests in this repo, `tests/fixtures/config/` + `tests/fixtures/.env` hold the test defaults.
+Config values become F3 variables (accessible via `$atomic->get('KEY')`). The skeleton `.env.example` lists every key the default config reads. For tests in this repo, `tests/fixtures/config/` + `tests/fixtures/.env` hold the test defaults; `tests/fixtures/config_snapshot.json` records the hive they produce.
 
 ## Route loading order
 
