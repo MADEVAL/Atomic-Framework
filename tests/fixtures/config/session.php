@@ -3,7 +3,7 @@ declare(strict_types=1);
 if (!defined('ATOMIC_START')) exit;
 
 return [
-    'driver'          => 'db',           // db | redis
+    'driver'          => env('SESSION_DRIVER', 'db'),
     'lifetime'        => 259200,         // 3 days
     'cookie'          => 'Atomic_Session',
     'kill_on_suspect' => true,

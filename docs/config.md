@@ -2,31 +2,29 @@
 
 Atomic provides a small configuration layer that loads application settings into the F3 hive.
 
-At a high level, the framework supports:
+Configuration follows the usual split:
 
-- environment-style config through `Engine\Atomic\Core\Config\ConfigLoader`
-- PHP config files through `Engine\Atomic\Core\Config\PhpConfigLoader`
+- `config/*.php` holds the settings and is committed.
+- `.env` holds secrets and per-machine values (keys, passwords, hosts, drivers) and is never committed.
 
-Those loaders are used to prepare the values consumed by the rest of the framework, such as database, queue, mail, session, cache, i18n, and other runtime settings.
-
-Typical bootstrap usage:
+At boot, `Engine\Atomic\Core\Bootstrap` loads `.env` into `Engine\Atomic\Core\Config\Env`, then `Engine\Atomic\Core\Config\PhpConfigLoader` reads `config/*.php` into the F3 hive. Config files read secrets with the `env()` helper:
 
 ```php
-use Engine\Atomic\Core\Config\ConfigLoader;
-
-$f3 = \Base::instance();
-ConfigLoader::init($f3, realpath(__DIR__ . '/../.env'));
+// config/database.php
+'password' => env('DB_PASSWORD', ''),
 ```
 
-If a project uses structured PHP config files instead, `PhpConfigLoader` can be used to load them into the same shared runtime config space.
+`env()` behaves like Laravel's: the real process environment wins over `.env`, a missing or empty key returns the default, and `true`, `false`, `null` and `empty` (optionally in parentheses) become `true`, `false`, `null` and `''`. Quote a value to keep it a string.
 
-### Custom application config
+The skeleton `.env.example` lists every key the default config reads.
+
+
 
 Application-specific config belongs under the `CONFIG` hive key. This keeps custom values separate from framework-owned root keys such as `DB_CONFIG`, `QUEUE`, `RATE_LIMITER`, `MAIL`, `CACHE_CONFIG`, and `SESSION_CONFIG`.
 
-#### PHP config mode
+#### Custom config files
 
-When using `PhpConfigLoader`, Atomic loads the known framework config files first. It then scans only the top level of `config/` for additional `.php` files.
+Atomic loads the known framework config files first. It then scans only the top level of `config/` for additional `.php` files.
 
 Custom files must return arrays:
 
@@ -50,40 +48,12 @@ Framework-owned files are not treated as custom config. Files such as `app.php`,
 
 If a custom PHP config file does not return an array, Atomic logs a warning and skips that file.
 
-#### Environment config mode
-
-When using `.env` config, only explicit keys prefixed with `CONFIG_` are loaded as custom application config.
-
-The format is:
-
-```dotenv
-CONFIG_<NAMESPACE>_<KEY>=value
-```
-
-Examples:
-
-```dotenv
-CONFIG_FEATURES_MONTHLY_QUOTA=1000
-CONFIG_FEATURES_ENDPOINTS_ENABLED=true
-CONFIG_BILLING_MODE=live
-CONFIG_REPORTING_RECIPIENTS=ops@example.com,admin@example.com
-```
-
-These become:
+Custom files can read secrets the same way:
 
 ```php
-$f3->get('CONFIG.features.monthly_quota');      // 1000
-$f3->get('CONFIG.features.endpoints_enabled');  // true
-$f3->get('CONFIG.billing.mode');                // "live"
-$f3->get('CONFIG.reporting.recipients');        // ["ops@example.com", "admin@example.com"]
+// config/billing.php
+return [
+    'mode'    => 'live',
+    'api_key' => env('BILLING_API_KEY', ''),
+];
 ```
-
-Custom env values are parsed conservatively:
-
-- `true` and `false` become booleans
-- integer strings become integers
-- decimal numeric strings become floats
-- comma-separated values become arrays of trimmed strings
-- all other values remain strings
-
-Structured config should use PHP files. `.env` custom config is intended for scalar overrides only.

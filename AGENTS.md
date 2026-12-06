@@ -70,13 +70,11 @@ config_loaded → register_logger → register_exception_handler → prefly
 → init_session → open_connections → register_user_provider → app_bootstrapped
 ```
 
-## Configuration modes
+## Configuration
 
-Controlled by `ATOMIC_LOADER` in `bootstrap/const.php`:
-- `env` (default) — reads `.env` file via `ConfigLoader`
-- `php` — reads `config/*.php` array files via `PhpConfigLoader`
+Settings live in `config/*.php`; secrets and per-machine values live in `.env`. Bootstrap loads `.env` into `Config\Env`, then `PhpConfigLoader` reads `config/*.php`, which pulls secrets with `env('KEY', default)`.
 
-Config values become F3 variables (accessible via `$atomic->get('KEY')`). The `.env.example` in the skeleton is the complete reference of all recognized keys. For tests in this repo, the fixture at `tests/fixtures/.env` contains the test defaults.
+Config values become F3 variables (accessible via `$atomic->get('KEY')`). The skeleton `.env.example` lists every key the default config reads. For tests in this repo, `tests/fixtures/config/` + `tests/fixtures/.env` hold the test defaults.
 
 ## Route loading order
 

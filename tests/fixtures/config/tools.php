@@ -4,22 +4,22 @@ if (!defined('ATOMIC_START')) exit;
 
 return [
     'telegram' => [
-        'bot_token' => '',
-        'chat_id'   => '',
+        'bot_token' => env('TELEGRAM_BOT_TOKEN', ''),
+        'chat_id'   => env('TELEGRAM_CHAT_ID', ''),
     ],
 
     'ai' => [
         'openai' => [
-            'api_key' => ''
+            'api_key' => env('AI_OPENAI_API_KEY', '')
         ],
         'groq' => [
-            'api_key' => ''
+            'api_key' => env('AI_GROQ_API_KEY', '')
         ],
         'openrouter' => [
-            'api_key' => ''
+            'api_key' => env('AI_OPENROUTER_API_KEY', '')
         ],
         'globus' => [
-            'api_key' => ''
+            'api_key' => env('AI_GLOBUS_API_KEY', '')
         ],
     ],
 ];

@@ -14,7 +14,7 @@ Logs are written to named channels, each backed by its own file. The framework s
 | `queue_worker` | Job execution activity |
 | `queue_monitor` | Queue health and monitor events |
 
-Each channel has its own minimum level. Messages below the channel's level are silently discarded. Channels are configured via env variables (`LOG_*_DRIVER`, `LOG_*_PATH`, `LOG_*_LEVEL`) or via `config/logging.php` depending on the active loader mode.
+Each channel has its own minimum level. Messages below the channel's level are silently discarded. Channels are configured in `config/logging.php`.
 
 ### Levels
 

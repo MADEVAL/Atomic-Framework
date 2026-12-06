@@ -41,12 +41,9 @@ class InitTest extends TestCase
                 // Init.php methods
                 read_keys_from_env            as public exposeReadEnvKeys;
                 write_keys_to_env             as public exposeWriteEnvKeys;
-                read_keys_from_php_config      as public exposeReadPhpKeys;
-                write_keys_to_php_config       as public exposeWritePhpKeys;
                 are_keys_valid               as public exposeAreKeysValid;
-                find_key_mismatches          as public exposeFindMismatches;
-                synchronize_application_keys as public exposeSyncKeys;
-                initialize_config_source     as public exposeInitializeConfigSource;
+                ensure_application_keys      as public exposeEnsureKeys;
+                initialize_env               as public exposeInitializeEnv;
                 configure_basic_env          as public exposeConfigureBasicEnv;
             }
 
@@ -84,24 +81,6 @@ class InitTest extends TestCase
             $content .= "{$k}={$v}\n";
         }
         file_put_contents($this->tmp_dir . DIRECTORY_SEPARATOR . '.env.example', $content);
-    }
-
-    /**
-     * Creates config/app.php with keys written in the format
-     * write_keys_to_php_config's regex expects: 'key' => 'value'
-     */
-    private function make_php_config(array $data): void
-    {
-        $dir = $this->tmp_dir . DIRECTORY_SEPARATOR . 'config';
-        if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-        $lines = "<?php\ndeclare(strict_types=1);\n\nreturn [\n";
-        foreach ($data as $k => $v) {
-            $lines .= "    '{$k}' => '{$v}',\n";
-        }
-        $lines .= "];\n";
-        file_put_contents($dir . DIRECTORY_SEPARATOR . 'app.php', $lines);
     }
 
     private function valid_keys(): array
@@ -276,38 +255,6 @@ class InitTest extends TestCase
 
     // ── find_key_mismatches ─────────────────────────────────────────────────────
 
-    public function test_no_mismatches_when_both_sets_equal(): void
-    {
-        $keys   = $this->valid_keys();
-        $result = $this->cli->exposeFindMismatches($keys, $keys);
-
-        $this->assertEmpty($result);
-    }
-
-    public function test_finds_mismatched_keys(): void
-    {
-        $a = $this->valid_keys();
-        $b = $this->valid_keys(); // independently generated → all differ
-
-        $result = $this->cli->exposeFindMismatches($a, $b);
-
-        $this->assertArrayHasKey('APP_UUID', $result);
-        $this->assertArrayHasKey('APP_KEY',  $result);
-    }
-
-    public function test_finds_only_the_differing_key(): void
-    {
-        $a = $this->valid_keys();
-        $b = $a;
-        $b['APP_KEY'] = bin2hex(random_bytes(16));
-
-        $result = $this->cli->exposeFindMismatches($a, $b);
-
-        $this->assertArrayHasKey('APP_KEY', $result);
-        $this->assertArrayNotHasKey('APP_UUID', $result);
-        $this->assertArrayNotHasKey('APP_ENCRYPTION_KEY', $result);
-    }
-
     // ── read_keys_from_env / write_keys_to_env ──────────────────────────────────────
 
     public function test_read_env_keys_returns_empty_strings_when_no_file(): void
@@ -380,77 +327,10 @@ class InitTest extends TestCase
         $this->assertStringContainsString('APP_UUID=' . $new['APP_UUID'], $content);
     }
 
-    // ── read_keys_from_php_config / write_keys_to_php_config ──────────────────────────
-
-    public function test_read_php_keys_returns_empty_strings_when_no_file(): void
-    {
-        $result = $this->cli->exposeReadPhpKeys($this->tmp_dir);
-
-        $this->assertSame('', $result['APP_UUID']);
-        $this->assertSame('', $result['APP_KEY']);
-        $this->assertSame('', $result['APP_ENCRYPTION_KEY']);
-    }
-
-    public function test_read_php_keys_parses_config_array(): void
-    {
-        $keys = $this->valid_keys();
-        $this->make_php_config([
-            'uuid'           => $keys['APP_UUID'],
-            'key'            => $keys['APP_KEY'],
-            'encryption_key' => $keys['APP_ENCRYPTION_KEY'],
-        ]);
-
-        $result = $this->cli->exposeReadPhpKeys($this->tmp_dir);
-
-        $this->assertSame($keys['APP_UUID'],           $result['APP_UUID']);
-        $this->assertSame($keys['APP_KEY'],            $result['APP_KEY']);
-        $this->assertSame($keys['APP_ENCRYPTION_KEY'], $result['APP_ENCRYPTION_KEY']);
-    }
-
-    public function test_write_php_keys_updates_config_file(): void
-    {
-        $old = $this->valid_keys();
-        $this->make_php_config([
-            'uuid'           => $old['APP_UUID'],
-            'key'            => $old['APP_KEY'],
-            'encryption_key' => $old['APP_ENCRYPTION_KEY'],
-        ]);
-        $new = $this->valid_keys();
-
-        $this->cli->exposeWritePhpKeys($this->tmp_dir, $new);
-
-        $content = file_get_contents($this->tmp_dir . '/config/app.php');
-        $this->assertStringContainsString("'uuid' => '{$new['APP_UUID']}'",           $content);
-        $this->assertStringContainsString("'key' => '{$new['APP_KEY']}'",             $content);
-        $this->assertStringContainsString("'encryption_key' => '{$new['APP_ENCRYPTION_KEY']}'", $content);
-    }
-
-    public function test_write_php_keys_does_nothing_when_file_absent(): void
-    {
-        // No config/app.php - must not throw; just emits a warning via output
-        $this->cli->exposeWritePhpKeys($this->tmp_dir, $this->valid_keys());
-
-        $this->assertFileDoesNotExist($this->tmp_dir . '/config/app.php');
-    }
-
-    public function test_write_php_keys_preserves_file_when_keys_not_in_config(): void
-    {
-        $dir = $this->tmp_dir . DIRECTORY_SEPARATOR . 'config';
-        mkdir($dir, 0755, true);
-        // Config file with no matching key entries
-        $content = "<?php\ndeclare(strict_types=1);\n\nreturn [\n    'name' => 'MyApp',\n];\n";
-        file_put_contents($dir . DIRECTORY_SEPARATOR . 'app.php', $content);
-
-        $this->cli->exposeWritePhpKeys($this->tmp_dir, $this->valid_keys());
-
-        // File content unchanged - regex found no keys to replace
-        $this->assertSame($content, file_get_contents($dir . DIRECTORY_SEPARATOR . 'app.php'));
-    }
-
     public function test_basic_configuration_persists_default_domain_to_env(): void
     {
         $this->make_env_example(['APP_NAME' => 'Atomic', 'DOMAIN' => '']);
-        $this->cli->exposeInitializeConfigSource($this->tmp_dir, 'env');
+        $this->cli->exposeInitializeEnv($this->tmp_dir);
 
         $this->cli->exposeConfigureBasicEnv('');
 
@@ -458,21 +338,10 @@ class InitTest extends TestCase
         $this->assertStringContainsString('DOMAIN=localhost:8000', $content);
     }
 
-    public function test_basic_configuration_persists_default_domain_to_php_config(): void
-    {
-        $this->make_php_config(['name' => 'Atomic', 'domain' => '']);
-        $this->cli->exposeInitializeConfigSource($this->tmp_dir, 'php');
-
-        $this->cli->exposeConfigureBasicEnv('');
-
-        $content = (string)file_get_contents($this->tmp_dir . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'app.php');
-        $this->assertStringContainsString("'domain' => 'localhost:8000'", $content);
-    }
-
     public function test_basic_configuration_reprompts_until_domain_is_valid(): void
     {
         $this->make_env_example(['APP_NAME' => 'Atomic', 'DOMAIN' => '']);
-        $this->cli->exposeInitializeConfigSource($this->tmp_dir, 'env');
+        $this->cli->exposeInitializeEnv($this->tmp_dir);
         fwrite($this->stdin, "https://example.com/admin\nhttps://example.com\n");
         rewind($this->stdin);
 
@@ -488,86 +357,33 @@ class InitTest extends TestCase
         $this->assertStringContainsString('Enter a host with an optional port', (string)stream_get_contents($this->stderr));
     }
 
-    // ── synchronize_application_keys ────────────────────────────────────────────
+    // ── ensure_application_keys ─────────────────────────────────────────────────
 
-    public function test_sync_generates_new_keys_when_both_sources_empty(): void
+    public function test_ensure_keys_generates_keys_when_env_has_none(): void
     {
-        $this->make_env_example(['APP_UUID' => '', 'APP_KEY' => '', 'APP_ENCRYPTION_KEY' => '']);
-        $this->make_php_config(['uuid' => '', 'key' => '', 'encryption_key' => '']);
-
-        $result = $this->cli->exposeSyncKeys($this->tmp_dir);
-
-        $this->assertTrue($result);
-        $env_keys = $this->cli->exposeReadEnvKeys($this->tmp_dir);
-        $this->assertTrue(ID::is_valid_uuid_v4($env_keys['APP_UUID']), 'Generated UUID must be valid');
-        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $env_keys['APP_KEY']);
-    }
-
-    public function test_sync_copies_env_keys_to_php_when_only_env_valid(): void
-    {
-        $keys = $this->valid_keys();
-        $this->make_env($keys);
-        $this->make_php_config(['uuid' => '', 'key' => '', 'encryption_key' => '']);
-
-        $result = $this->cli->exposeSyncKeys($this->tmp_dir);
-
-        $this->assertTrue($result);
-        $php_keys = $this->cli->exposeReadPhpKeys($this->tmp_dir);
-        $this->assertSame($keys['APP_UUID'], $php_keys['APP_UUID']);
-        $this->assertSame($keys['APP_KEY'],  $php_keys['APP_KEY']);
-    }
-
-    public function test_sync_copies_php_keys_to_env_when_only_php_valid(): void
-    {
-        $keys = $this->valid_keys();
         $this->make_env(['APP_UUID' => '', 'APP_KEY' => '', 'APP_ENCRYPTION_KEY' => '']);
-        $this->make_php_config([
-            'uuid'           => $keys['APP_UUID'],
-            'key'            => $keys['APP_KEY'],
-            'encryption_key' => $keys['APP_ENCRYPTION_KEY'],
-        ]);
 
-        $result = $this->cli->exposeSyncKeys($this->tmp_dir);
+        $this->cli->exposeEnsureKeys($this->tmp_dir);
 
-        $this->assertTrue($result);
-        $env_keys = $this->cli->exposeReadEnvKeys($this->tmp_dir);
-        $this->assertSame($keys['APP_UUID'], $env_keys['APP_UUID']);
-        $this->assertSame($keys['APP_KEY'],  $env_keys['APP_KEY']);
+        $keys = $this->cli->exposeReadEnvKeys($this->tmp_dir);
+        $this->assertTrue(ID::is_valid_uuid_v4($keys['APP_UUID']), 'Generated UUID must be valid');
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $keys['APP_KEY']);
+        $this->assertNotSame('', $keys['APP_ENCRYPTION_KEY']);
     }
 
-    public function test_sync_noop_when_both_sources_match(): void
+    public function test_ensure_keys_keeps_existing_valid_keys(): void
     {
         $keys = $this->valid_keys();
         $this->make_env($keys);
-        $this->make_php_config([
-            'uuid'           => $keys['APP_UUID'],
-            'key'            => $keys['APP_KEY'],
-            'encryption_key' => $keys['APP_ENCRYPTION_KEY'],
-        ]);
 
-        $result = $this->cli->exposeSyncKeys($this->tmp_dir);
+        $this->cli->exposeEnsureKeys($this->tmp_dir);
 
-        $this->assertTrue($result);
-        // Keys unchanged
-        $this->assertSame($keys['APP_UUID'], $this->cli->exposeReadEnvKeys($this->tmp_dir)['APP_UUID']);
+        $this->assertSame($keys, $this->cli->exposeReadEnvKeys($this->tmp_dir));
     }
 
-    public function test_sync_returns_false_on_mismatch_in_non_interactive_mode(): void
+    public function test_initialize_env_fails_without_env_or_example(): void
     {
-        // Both sources have valid but different keys → mismatch
-        // Non-interactive input → handle_key_mismatch returns false
-        $a = $this->valid_keys();
-        $b = $this->valid_keys();
-        $this->make_env($a);
-        $this->make_php_config([
-            'uuid'           => $b['APP_UUID'],
-            'key'            => $b['APP_KEY'],
-            'encryption_key' => $b['APP_ENCRYPTION_KEY'],
-        ]);
-
-        $result = $this->cli->exposeSyncKeys($this->tmp_dir);
-
-        $this->assertFalse($result);
+        $this->assertFalse($this->cli->exposeInitializeEnv($this->tmp_dir));
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

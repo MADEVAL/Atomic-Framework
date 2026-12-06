@@ -28,36 +28,26 @@ trait Init
 
         $root = ATOMIC_DIR;
 
-        $this->output->writeln("  " . Style::yellow('[1/5]', true) . " Synchronizing application keys...");
-        $key_sync_result = $this->synchronize_application_keys($root);
-        if ($key_sync_result === false) {
+        $this->output->writeln("  " . Style::yellow('[1/4]', true) . " Application keys...");
+        if (!$this->initialize_env($root)) {
             return;
         }
+        $this->ensure_application_keys($root);
         $this->output->writeln();
 
-        $this->output->writeln("  " . Style::yellow('[2/5]', true) . " Configuration setup...");
-        $config_source = $this->choose_config_source();
-        $this->initialize_config_source($root, $config_source);
-        $this->output->writeln();
-
-        $this->output->writeln("  " . Style::yellow('[3/5]', true) . " Creating directories and files...");
+        $this->output->writeln("  " . Style::yellow('[2/4]', true) . " Creating directories and files...");
         $created = $this->create_skeleton_directories($root);
         $stubs = $this->create_app_stubs($root);
         $this->output->writeln("        {$created} new director" . ($created === 1 ? 'y' : 'ies') . " created");
         $this->output->writeln("        {$stubs} stub file" . ($stubs === 1 ? '' : 's') . " created");
         $this->output->writeln();
 
-        $this->output->writeln("  " . Style::yellow('[4/5]', true) . " Preparing settings...");
+        $this->output->writeln("  " . Style::yellow('[3/4]', true) . " Preparing settings...");
         $this->configure_basic_env('');
-
-        if ($this->config_mode() === 'env') {
-            $this->output->writeln("        .env ready");
-        } else {
-            $this->output->writeln("        PHP config files ready");
-        }
+        $this->output->writeln("        .env ready");
         $this->output->writeln();
 
-        $this->output->writeln("  " . Style::yellow('[5/5]', true) . " Database and backend setup...");
+        $this->output->writeln("  " . Style::yellow('[4/4]', true) . " Database and backend setup...");
         $db_config   = $this->configure_database('');
         $db_migrated = false;
         if ($db_config !== null) {
@@ -75,14 +65,14 @@ trait Init
         $this->output->writeln();
 
         if ($driver === 'redis') {
-            $this->set_config_value('SESSION_DRIVER', 'redis');
-            $this->set_config_value('MUTEX_DRIVER',   'redis');
-            $this->set_config_value('QUEUE_DRIVER',   'redis');
+            $this->set_env_value($this->init_env_path, 'SESSION_DRIVER', 'redis');
+            $this->set_env_value($this->init_env_path, 'MUTEX_DRIVER',   'redis');
+            $this->set_env_value($this->init_env_path, 'QUEUE_DRIVER',   'redis');
             $this->output->writeln('  ' . Style::success_label() . " Redis selected for queue/mutex/session backends.");
         } else {
-            $this->set_config_value('SESSION_DRIVER', 'db');
-            $this->set_config_value('MUTEX_DRIVER',   'db');
-            $this->set_config_value('QUEUE_DRIVER',   'db');
+            $this->set_env_value($this->init_env_path, 'SESSION_DRIVER', 'db');
+            $this->set_env_value($this->init_env_path, 'MUTEX_DRIVER',   'db');
+            $this->set_env_value($this->init_env_path, 'QUEUE_DRIVER',   'db');
             $this->setup_database_backends_migrations($db_migrated);
         }
 
@@ -99,7 +89,7 @@ trait Init
 
     /**
      * php atomic init/key
-     * Regenerate APP_UUID, APP_KEY, APP_ENCRYPTION_KEY in BOTH config sources
+     * Regenerate APP_UUID, APP_KEY, APP_ENCRYPTION_KEY in .env
      */
     public function init_key(): void
     {
@@ -140,9 +130,7 @@ trait Init
             'APP_ENCRYPTION_KEY' => $this->generate_encryption_key(),
         ];
 
-        // Write to BOTH .env and PHP config
         $this->write_keys_to_env($root, $new_keys);
-        $this->write_keys_to_php_config($root, $new_keys);
 
         $this->output->writeln();
         $this->output->writeln('  ' . Style::success_label() . ' New keys generated:');
@@ -150,19 +138,8 @@ trait Init
             $this->output->writeln("    - {$key_name}");
         }
         $this->output->writeln();
-        $this->output->writeln('  Written to:');
-        $this->output->writeln('    - .env');
-        $this->output->writeln('    - config/app.php');
+        $this->output->writeln('  Written to: .env');
         $this->output->writeln();
-    }
-
-    private function detect_config_mode(): string
-    {
-        if (defined('ATOMIC_LOADER') && strtolower((string)ATOMIC_LOADER) === 'php') {
-            return 'php';
-        }
-
-        return 'env';
     }
 
     private function generate_access_user_key(string $guard, string $username, array $roles): string
@@ -189,92 +166,25 @@ trait Init
         return trim($name, '_') ?: 'telemetry';
     }
 
-    private function generate_and_set_application_keys(bool $force_new = false): array
+    /** Keep valid keys in .env; generate them only when missing or placeholders. */
+    private function ensure_application_keys(string $root): void
     {
-        if ($force_new) {
-            $app_uuid = ID::uuid_v4();
-            $app_key = bin2hex(random_bytes(16));
-            $encryption_key = $this->generate_encryption_key();
-        } else {
-            $app_uuid = $this->read_config_value('APP_UUID', ID::uuid_v4());
-            $app_key = $this->read_config_value('APP_KEY', bin2hex(random_bytes(16)));
-            $encryption_key = $this->read_config_value('APP_ENCRYPTION_KEY', $this->generate_encryption_key());
+        if ($this->are_keys_valid($this->read_keys_from_env($root))) {
+            $this->output->writeln("        " . Style::success_label() . " Keys already set in .env.");
+            return;
         }
 
-        $this->set_config_value('APP_UUID', $app_uuid);
-        $this->set_config_value('APP_KEY', $app_key);
-        $this->set_config_value('APP_ENCRYPTION_KEY', $encryption_key);
-
-        return [
-            'APP_UUID' => $app_uuid,
-            'APP_KEY' => $app_key,
-            'APP_ENCRYPTION_KEY' => $encryption_key,
-        ];
-    }
-
-    private function display_generated_keys(array $keys): void
-    {
-        $config_mode = $this->config_mode() === 'env' ? '.env' : 'config/*.php';
-
-        $this->output->writeln("        Generated keys:");
-        foreach (array_keys($keys) as $key) {
-            $this->output->writeln("          - {$key}");
-        }
-        $this->output->writeln("        Written to: {$config_mode}");
-    }
-
-    private function synchronize_application_keys(string $root): bool
-    {
-        // Read keys from both sources
-        $env_keys = $this->read_keys_from_env($root);
-        $php_keys = $this->read_keys_from_php_config($root);
-        
-        // Check if keys exist and are valid (not empty, not default)
-        $env_valid = $this->are_keys_valid($env_keys);
-        $php_valid = $this->are_keys_valid($php_keys);
-        
-        // Case 1: Both have valid keys - check if they match
-        if ($env_valid && $php_valid) {
-            $mismatch = $this->find_key_mismatches($env_keys, $php_keys);
-            if (!empty($mismatch)) {
-                return $this->handle_key_mismatch($mismatch, $env_keys, $php_keys);
-            }
-            $this->output->writeln("        " . Style::success_label() . " Keys already synchronized between .env and PHP config.");
-            return true;
-        }
-        
-        // Case 2: One has valid keys, the other doesn't - sync from valid to invalid
-        if ($env_valid && !$php_valid) {
-            $this->output->writeln("        Syncing keys from .env to PHP config...");
-            $this->write_keys_to_php_config($root, $env_keys);
-            $this->output->writeln("        " . Style::success_label() . " Keys written to both .env and config/app.php");
-            return true;
-        }
-        
-        if ($php_valid && !$env_valid) {
-            $this->output->writeln("        Syncing keys from PHP config to .env...");
-            $this->write_keys_to_env($root, $php_keys);
-            $this->output->writeln("        " . Style::success_label() . " Keys written to both .env and config/app.php");
-            return true;
-        }
-        
-        // Case 3: Neither has valid keys - generate new ones for both
-        $this->output->writeln("        Generating new application keys...");
         $new_keys = [
             'APP_UUID' => ID::uuid_v4(),
             'APP_KEY' => bin2hex(random_bytes(16)),
             'APP_ENCRYPTION_KEY' => $this->generate_encryption_key(),
         ];
-        
         $this->write_keys_to_env($root, $new_keys);
-        $this->write_keys_to_php_config($root, $new_keys);
-        
-        $this->output->writeln("        " . Style::success_label() . " New keys generated and written to both .env and config/app.php:");
+
+        $this->output->writeln("        " . Style::success_label() . " New keys written to .env:");
         foreach (array_keys($new_keys) as $key_name) {
             $this->output->writeln("          - {$key_name}");
         }
-        
-        return true;
     }
     
     private function read_keys_from_env(string $root): array
@@ -296,28 +206,7 @@ trait Init
         
         return $keys;
     }
-    
-    private function read_keys_from_php_config(string $root): array
-    {
-        $config_path = $root . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'app.php';
-        $keys = ['APP_UUID' => '', 'APP_KEY' => '', 'APP_ENCRYPTION_KEY' => ''];
-        
-        if (!file_exists($config_path)) {
-            return $keys;
-        }
-        
-        $config = require $config_path;
-        if (!is_array($config)) {
-            return $keys;
-        }
-        
-        $keys['APP_UUID'] = (string)($config['uuid'] ?? '');
-        $keys['APP_KEY'] = (string)($config['key'] ?? '');
-        $keys['APP_ENCRYPTION_KEY'] = (string)($config['encryption_key'] ?? '');
-        
-        return $keys;
-    }
-    
+
     private function are_keys_valid(array $keys): bool
     {
         if (empty($keys['APP_UUID']) || $keys['APP_UUID'] === 'your-uuid-here') {
@@ -331,98 +220,7 @@ trait Init
         }
         return true;
     }
-    
-    private function find_key_mismatches(array $env_keys, array $php_keys): array
-    {
-        $mismatches = [];
-        foreach (['APP_UUID', 'APP_KEY', 'APP_ENCRYPTION_KEY'] as $key_name) {
-            if ($env_keys[$key_name] !== $php_keys[$key_name]) {
-                $mismatches[$key_name] = [
-                    'env' => $env_keys[$key_name],
-                    'php' => $php_keys[$key_name],
-                ];
-            }
-        }
-        return $mismatches;
-    }
-    
-    /**
-     * Handle key mismatch between .env and PHP config
-     * @return bool True to continue, false to abort
-     */
-    private function handle_key_mismatch(array $mismatches, array $env_keys, array $php_keys): bool
-    {
-        $this->output->writeln();
-        $this->output->writeln('  ' . Style::warning_label() . ' ' . Style::bold('Key mismatch detected!'));
-        $this->output->writeln();
-        $this->output->writeln('  The following application keys differ between .env and config/app.php:');
-        $this->output->writeln();
-        
-        foreach ($mismatches as $key_name => $values) {
-            $this->output->writeln("    {$key_name}:");
-            $this->output->writeln("      .env:           " . $this->truncate_key($values['env']));
-            $this->output->writeln("      config/app.php: " . $this->truncate_key($values['php']));
-            $this->output->writeln();
-        }
-        
-        $this->output->writeln('  ' . Style::warning_label() . ' ' . Style::bold('WARNING: Changing keys can break existing functionality!'));
-        $this->output->writeln();
-        $this->output->writeln('  The framework internally relies on these keys for:');
-        $this->output->writeln('    - Session encryption and validation');
-        $this->output->writeln('    - Access token generation and verification');
-        $this->output->writeln('    - Encrypted data storage');
-        $this->output->writeln();
-        $this->output->writeln('  If you regenerate keys, existing sessions will be invalidated,');
-        $this->output->writeln('  encrypted data may become unreadable, and access tokens will fail.');
-        $this->output->writeln();
-        
-        if (!$this->input->is_interactive()) {
-            $this->output->writeln('  ' . Style::error_label() . ' Non-interactive mode: cannot resolve key mismatch.');
-            $this->output->writeln('  Run: php atomic init/key --force to regenerate all keys, or manually sync them.');
-            return false;
-        }
-        
-        $this->output->prompt('  Choose action [env/php/abort]: ');
-        $this->output->writeln();
-        $this->output->writeln('    env   - Use keys from .env (overwrite config/app.php)');
-        $this->output->writeln('    php   - Use keys from config/app.php (overwrite .env)');
-        $this->output->writeln('    abort - Cancel and manually resolve');
-        $this->output->writeln();
-        $this->output->prompt('  Your choice: ');
-        
-        $choice = strtolower(trim($this->input->read_line()));
-        
-        if ($choice === '' || $choice === 'env') {
-            $this->write_keys_to_php_config(ATOMIC_DIR, $env_keys);
-            $this->output->writeln();
-            $this->output->writeln('  ' . Style::success_label() . ' Keys synchronized: .env → config/app.php');
-            return true;
-        }
-        
-        if ($choice === 'php') {
-            $this->write_keys_to_env(ATOMIC_DIR, $php_keys);
-            $this->output->writeln();
-            $this->output->writeln('  ' . Style::success_label() . ' Keys synchronized: config/app.php → .env');
-            return true;
-        }
-        
-        $this->output->writeln();
-        $this->output->writeln('  Initialization aborted. To regenerate all keys, run:');
-        $this->output->writeln('    php atomic init/key');
-        $this->output->writeln();
-        $this->output->writeln('  ' . Style::warning_label() . ' Remember: regenerating keys will invalidate existing');
-        $this->output->writeln('  sessions, encrypted data, and access tokens!');
-        return false;
-    }
-    
-    private function truncate_key(string $key): string
-    {
-        if (strlen($key) <= 16) {
-            return $key;
-        }
-        return substr($key, 0, 8) . '...' . substr($key, -4);
-    }
-    
+
     private function write_keys_to_env(string $root, array $keys): void
     {
         $env_path = $root . DIRECTORY_SEPARATOR . '.env';
@@ -451,47 +249,6 @@ trait Init
         }
         
         file_put_contents($env_path, $contents);
-    }
-    
-    private function write_keys_to_php_config(string $root, array $keys): void
-    {
-        $config_path = $root . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'app.php';
-        
-        if (!file_exists($config_path)) {
-            $this->output->writeln('  ' . Style::warning_label() . ' Skipping PHP config: config/app.php does not exist.');
-            return;
-        }
-        
-        $content = (string)file_get_contents($config_path);
-        
-        $key_map = [
-            'APP_UUID' => 'uuid',
-            'APP_KEY' => 'key',
-            'APP_ENCRYPTION_KEY' => 'encryption_key',
-        ];
-        
-        $updated = false;
-        foreach ($keys as $key_name => $key_value) {
-            $config_key = $key_map[$key_name] ?? null;
-            if ($config_key === null) {
-                continue;
-            }
-            
-            $pattern = "/(['\"]){$config_key}\\1\\s*=>\\s*['\"][^'\"]*['\"]/";
-            
-            if (preg_match($pattern, $content)) {
-                $replacement = "'{$config_key}' => '{$key_value}'";
-                $content = preg_replace($pattern, $replacement, $content, 1);
-                $updated = true;
-            } else {
-                $this->output->err('  ' . Style::error_label() . " Cannot update {$key_name}: key '{$config_key}' not found in config/app.php");
-                $this->output->err("  Add '{$config_key}' to the config array manually.");
-            }
-        }
-        
-        if ($updated) {
-            file_put_contents($config_path, $content);
-        }
     }
 
     public function init_guide(): void
@@ -546,17 +303,14 @@ trait Init
         $o->writeln('  ' . Style::yellow('[STEP 2 / 4]', true) . ' Configuration');
         $o->writeln('  ' . $sep);
         $o->writeln();
-        $o->writeln('  Choose ONE config source and follow only that sub-section.');
-        $o->writeln();
-
-        // 2-A env
-        $o->writeln('  ' . Style::cyan('── Option A: .env  (recommended)', true));
+        $o->writeln('  Settings live in config/*.php. Secrets and per-machine values live in .env,');
+        $o->writeln("  and config/*.php reads them with env('KEY', default).");
         $o->writeln();
         $o->writeln('  1. Copy the example file:');
         $o->writeln('       cp .env.example .env');
         $o->writeln();
         $o->writeln('  2. Open .env and fill in the values below.');
-        $o->writeln('     Keys that must be ' . Style::yellow('generated', true) . ':');
+        $o->writeln('     Keys that must be ' . Style::yellow('generated', true) . ' (or run: php atomic init/key):');
         $o->writeln();
         $o->writeln('     APP_UUID');
         $o->writeln('       A UUID v4. Generate one with:');
@@ -565,7 +319,6 @@ trait Init
         $o->writeln('           (hexdec(bin2hex(random_bytes(2))) & 0x0fff) | 0x4000,');
         $o->writeln('           (hexdec(bin2hex(random_bytes(2))) & 0x3fff) | 0x8000,');
         $o->writeln('           bin2hex(random_bytes(6)));"');
-        $o->writeln('       Or any online UUID v4 generator.');
         $o->writeln();
         $o->writeln('     APP_KEY');
         $o->writeln('       A random 32-char hex string:');
@@ -582,19 +335,6 @@ trait Init
         $o->writeln('  ' . Style::warning_label() . ' Never commit .env to version control. Add it to .gitignore.');
         $o->writeln();
 
-        // 2-B php
-        $o->writeln('  ' . Style::cyan('── Option B: PHP config files  (alternative)', true));
-        $o->writeln();
-        $o->writeln('  Edit config/app.php - set these keys inside the returned array:');
-        $o->writeln();
-        $o->writeln("    'uuid' => '<uuid_v4>',          // generate: see APP_UUID above");
-        $o->writeln("    'name' => 'YourApp',");
-        $o->writeln("    'key'  => '<32 hex chars>',     // generate: see APP_KEY above");
-        $o->writeln();
-        $o->writeln('  ' . Style::warning_label() . ' APP_ENCRYPTION_KEY is mirrored in config/app.php as "encryption_key".');
-        $o->writeln('  Keep the sodium key secret and avoid committing it to the repository.');
-        $o->writeln();
-
         // ── STEP 3 ────────────────────────────────────────────────────────
         $o->writeln('  ' . Style::yellow('[STEP 3 / 4]', true) . ' Configure the database and run migrations');
         $o->writeln('  ' . $sep);
@@ -607,22 +347,11 @@ trait Init
         $o->writeln();
         $o->writeln('  2. Set credentials in .env:');
         $o->writeln();
-        $o->writeln('       DB_DRIVER=mysql');
         $o->writeln('       DB_HOST=127.0.0.1        # Use 127.0.0.1 (not "localhost") to force TCP');
         $o->writeln('       DB_PORT=3306             # Default MySQL port');
         $o->writeln('       DB_DB=atomic             # The database you created above');
         $o->writeln('       DB_USERNAME=root         # MySQL user');
         $o->writeln('       DB_PASSWORD=secret       # MySQL password');
-        $o->writeln('       DB_CHARSET=utf8mb4       # Recommended - optional');
-        $o->writeln('       DB_COLLATION=utf8mb4_general_ci  # Optional');
-        $o->writeln();
-        $o->writeln('     PHP config equivalent (config/database.php):');
-        $o->writeln("       ['connections']['mysql']['driver']   = 'mysql'");
-        $o->writeln("       ['connections']['mysql']['host']     = '127.0.0.1'");
-        $o->writeln("       ['connections']['mysql']['port']     = '3306'");
-        $o->writeln("       ['connections']['mysql']['db'] = 'atomic'");
-        $o->writeln("       ['connections']['mysql']['username'] = 'root'");
-        $o->writeln("       ['connections']['mysql']['password'] = 'secret'");
         $o->writeln();
         $o->writeln('  3. Verify the connection manually:');
         $o->writeln('       mysql -h 127.0.0.1 -P 3306 -u root -p atomic');
@@ -650,11 +379,6 @@ trait Init
         $o->writeln('    SESSION_DRIVER=db');
         $o->writeln('    MUTEX_DRIVER=db');
         $o->writeln('    QUEUE_DRIVER=db');
-        $o->writeln();
-        $o->writeln('  PHP config equivalents:');
-        $o->writeln("    config/session.php   → ['driver'] = 'db'");
-        $o->writeln("    config/database.php  → ['mutex']['driver'] = 'db'");
-        $o->writeln("    config/queue.php     → ['driver'] = 'db'");
         $o->writeln();
         $o->writeln('  Publish the three backend migrations (run each command, confirm when prompted):');
         $o->writeln('    php atomic db/sessions   # publishes the sessions table migration');
@@ -686,17 +410,11 @@ trait Init
         $o->writeln('    REDIS_HOST=127.0.0.1         # Redis server hostname or IP');
         $o->writeln('    REDIS_PORT=6379              # Default Redis port');
         $o->writeln('    REDIS_PASSWORD=              # Set to your Redis password, or leave empty');
-        $o->writeln('    REDIS_DB=0                   # Redis logical database index (0–15)');
         $o->writeln();
         $o->writeln('  In .env, set the backend drivers:');
         $o->writeln('    SESSION_DRIVER=redis');
         $o->writeln('    MUTEX_DRIVER=redis');
         $o->writeln('    QUEUE_DRIVER=redis');
-        $o->writeln();
-        $o->writeln('  PHP config equivalents:');
-        $o->writeln("    config/session.php   → ['driver'] = 'redis'");
-        $o->writeln("    config/database.php  → ['mutex']['driver'] = 'redis'");
-        $o->writeln("    config/queue.php     → ['driver'] = 'redis'");
         $o->writeln();
         $o->writeln('  No extra migrations are required for the Redis backend.');
         $o->writeln();
@@ -714,7 +432,7 @@ trait Init
         $o->writeln('  ' . Style::success_label() . '  Setup complete - final checklist:');
         $o->writeln();
         $o->writeln('  [ ] 1. All directories created; runtime dirs are writable by the web user');
-        $o->writeln('  [ ] 2. .env (or config/*.php) contains APP_UUID, APP_KEY, APP_ENCRYPTION_KEY,');
+        $o->writeln('  [ ] 2. .env contains APP_UUID, APP_KEY, APP_ENCRYPTION_KEY,');
         $o->writeln('         APP_NAME, MAIL_FROM_NAME');
         $o->writeln('  [ ] 3. DB credentials set; database exists; php atomic migrations/init run');
         $o->writeln('         before php atomic migrations/migrate');

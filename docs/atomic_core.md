@@ -2,33 +2,25 @@
 
 `Engine\Atomic\Core\App` is the main bootstrap wrapper around the Fat-Free `Base` instance.
 
-Typical startup flow (as generated in `bootstrap/app.php`):
+Typical startup flow (`Engine\Atomic\Core\Bootstrap::boot()` does this for the skeleton):
 
 ```php
 use Engine\Atomic\Core\App;
-use Engine\Atomic\Core\Config\ConfigLoader;
+use Engine\Atomic\Core\Config\Env;
 use Engine\Atomic\Core\Config\PhpConfigLoader;
 
 $f3 = \Base::instance();
 
-switch (ATOMIC_LOADER) {
-    case 'php':
-        (new PhpConfigLoader($f3))->load();
-        $loader = 'php';
-        break;
-    case 'env':
-    default:
-        ConfigLoader::init($f3, ATOMIC_ENV);
-        $loader = 'env';
-        break;
-}
+// Secrets first, so config/*.php can read them with env().
+Env::load(ATOMIC_ENV);
+(new PhpConfigLoader($f3))->load();
 
 $app = App::instance($f3);
 
 \App\Event\Application::instance()->init();
 \App\Hook\Application::instance()->init();
 
-$app->config_loaded($loader)
+$app->config_loaded()
     ->register_logger()
     ->register_exception_handler()
     ->prefly()
@@ -89,7 +81,6 @@ Plugin registration and boot run before `open_connections()`. Plugin code that n
 
 `bootstrap/const.php` defines Atomic bootstrap constants such as:
 
-- loader mode (`ATOMIC_LOADER`)
 - root and framework paths (`ATOMIC_DIR`, `ATOMIC_FRAMEWORK`, `ATOMIC_ENGINE`, etc.)
 - environment file (`ATOMIC_ENV`)
 - runtime toggles and defaults (`ATOMIC_PHP_ERRORS`, cache/image/http constants)

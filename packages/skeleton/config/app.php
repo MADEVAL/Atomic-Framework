@@ -4,26 +4,25 @@ if (!defined('ATOMIC_START')) exit;
 
 /*
 |--------------------------------------------------------------------------
-| Application Configuration (PHP loader mode)
+| Application Configuration
 |--------------------------------------------------------------------------
 |
-| Used only when ATOMIC_LOADER=php in bootstrap/const.php.
-| With ATOMIC_LOADER=env (default), values are read from .env file.
+| Settings live here. Secrets and per-machine values come from .env via env().
 |
 */
 
 return [
-    'name'         => 'Atomic',
-    'key'          => '',           // APP_KEY from .env
-    'uuid'         => '',           // APP_UUID from .env
-    'encryption_key' => '',         // APP_ENCRYPTION_KEY from .env
-    'domain'       => '',           // DOMAIN from .env
+    'name'         => env('APP_NAME', 'Atomic'),
+    'key'          => env('APP_KEY', ''),
+    'uuid'         => env('APP_UUID', ''),
+    'encryption_key' => env('APP_ENCRYPTION_KEY', ''),
+    'domain'       => env('DOMAIN', ''),
     'timezone'     => 'UTC',
     'theme'        => 'default',
     'encoding'     => 'UTF-8',
     'language'     => 'en',
     'fallback'     => 'en',
-    'debug'        => false,
+    'debug'        => env('DEBUG_MODE', false),
     'debug_level'  => 'error',
     'http' => [
         // Exact hostnames public-only HTTP requests may reach on private addresses,

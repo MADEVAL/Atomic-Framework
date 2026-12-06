@@ -3,7 +3,7 @@ declare(strict_types=1);
 if (!defined('ATOMIC_START')) exit;
 
 return [
-    'driver' => 'redis',        // database | redis
+    'driver' => env('QUEUE_DRIVER', 'redis'), // db | redis
     'name'   => 'default',
     'database' => [
         'queues' => [

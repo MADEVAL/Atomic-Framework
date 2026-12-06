@@ -13,13 +13,13 @@ return [
     'password_confirm' => true,
     'oauth' => [
         'google' => [
-            'client_id'     => 'fixture-google-client-id',  // OAUTH_GOOGLE_CLIENT_ID from .env
-            'client_secret' => 'fixture-google-client-secret',  // OAUTH_GOOGLE_CLIENT_SECRET from .env
-            'redirect_uri'  => 'https://example.test/auth/google/callback',  // OAUTH_GOOGLE_REDIRECT_URI from .env
+            'client_id'     => env('OAUTH_GOOGLE_CLIENT_ID', ''),
+            'client_secret' => env('OAUTH_GOOGLE_CLIENT_SECRET', ''),
+            'redirect_uri'  => env('OAUTH_GOOGLE_REDIRECT_URI', ''),
         ],
         'telegram' => [
-            'bot_username'  => 'fixture_bot',  // OAUTH_TELEGRAM_BOT_USERNAME from .env
-            'bot_token'     => '123456:fixture-telegram-token',  // OAUTH_TELEGRAM_BOT_TOKEN from .env
+            'bot_username'  => env('OAUTH_TELEGRAM_BOT_USERNAME', ''),
+            'bot_token'     => env('OAUTH_TELEGRAM_BOT_TOKEN', ''),
             'callback_url'  => '/auth/telegram/fixture-callback',
             'auth_max_age'  => 120, // OAUTH_TELEGRAM_AUTH_MAX_AGE from .env; seconds signed login data stays valid (1..86400)
         ],

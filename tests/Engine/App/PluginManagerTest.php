@@ -1124,9 +1124,9 @@ PHP
     {
         $events = [];
 
-        Hook::instance()->add_action(ApplicationHook::CONFIG_LOADED, function (App $app, string $loader) use (&$events): void {
-            $events[] = ['config_loaded', $app, $loader];
-        }, 10, 2);
+        Hook::instance()->add_action(ApplicationHook::CONFIG_LOADED, function (App $app) use (&$events): void {
+            $events[] = ['config_loaded', $app];
+        }, 10, 1);
         Hook::instance()->add_action(ApplicationHook::CORE_READY, function (App $app) use (&$events): void {
             $events[] = ['core_ready', $app];
         }, 10, 1);
@@ -1135,12 +1135,11 @@ PHP
         }, 10, 1);
 
         App::instance()
-            ->config_loaded('php')
+            ->config_loaded()
             ->core_ready()
             ->app_bootstrapped();
 
         $this->assertSame(['config_loaded', 'core_ready', 'app_bootstrapped'], array_column($events, 0));
-        $this->assertSame('php', $events[0][2]);
         foreach ($events as $event) {
             $this->assertSame(App::instance(), $event[1]);
         }

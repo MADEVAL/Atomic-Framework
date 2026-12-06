@@ -193,13 +193,10 @@ final class HealthCheckInspector
     /** @return array{name: string, status: bool} */
     private static function configuration_source(): array
     {
-        $loader = defined('ATOMIC_LOADER') ? strtolower((string)ATOMIC_LOADER) : 'env';
-        $path = $loader === 'php'
-            ? (defined('ATOMIC_CONFIG') ? ATOMIC_CONFIG . 'app.php' : '')
-            : (defined('ATOMIC_ENV') ? (string)ATOMIC_ENV : '');
+        $path = defined('ATOMIC_CONFIG') ? ATOMIC_CONFIG . 'app.php' : '';
 
         return [
-            'name' => $path !== '' ? $path : ($loader === 'php' ? 'config/app.php' : '.env'),
+            'name' => $path !== '' ? $path : 'config/app.php',
             'status' => $path !== '' && is_file($path) && is_readable($path),
         ];
     }

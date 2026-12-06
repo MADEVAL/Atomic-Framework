@@ -27,15 +27,15 @@ return [
     ],
     'oauth' => [
         'google' => [
-            'client_id'     => '',  // OAUTH_GOOGLE_CLIENT_ID from .env
-            'client_secret' => '',  // OAUTH_GOOGLE_CLIENT_SECRET from .env
-            'redirect_uri'  => '',  // OAUTH_GOOGLE_REDIRECT_URI from .env
+            'client_id'     => env('OAUTH_GOOGLE_CLIENT_ID', ''),
+            'client_secret' => env('OAUTH_GOOGLE_CLIENT_SECRET', ''),
+            'redirect_uri'  => env('OAUTH_GOOGLE_REDIRECT_URI', ''),
         ],
         'telegram' => [
-            'bot_username'  => '',  // OAUTH_TELEGRAM_BOT_USERNAME from .env
-            'bot_token'     => '',  // OAUTH_TELEGRAM_BOT_TOKEN from .env
+            'bot_username'  => env('OAUTH_TELEGRAM_BOT_USERNAME', ''),
+            'bot_token'     => env('OAUTH_TELEGRAM_BOT_TOKEN', ''),
             'callback_url'  => '/auth/telegram/callback',
-            'auth_max_age'  => 300, // OAUTH_TELEGRAM_AUTH_MAX_AGE from .env; seconds signed login data stays valid (1..86400)
+            'auth_max_age'  => 300, // seconds signed login data stays valid (1..86400)
         ],
     ],
 ];

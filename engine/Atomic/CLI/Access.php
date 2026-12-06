@@ -104,7 +104,6 @@ trait Access
     private function prepare_access_config_io(): void
     {
         $this->init_root = ATOMIC_DIR;
-        $this->init_config_mode = $this->detect_config_mode();
         $this->init_env_path = $this->init_root . DIRECTORY_SEPARATOR . '.env';
     }
 

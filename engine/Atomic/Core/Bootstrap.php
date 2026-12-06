@@ -8,8 +8,8 @@ if (!defined('ATOMIC_START')) {
     exit;
 }
 
-use Engine\Atomic\Core\Config\ConfigLoader;
 use Engine\Atomic\Core\Config\ConfigSchema;
+use Engine\Atomic\Core\Config\Env;
 use Engine\Atomic\Core\Config\PhpConfigLoader;
 use Engine\Atomic\Core\Health\HealthCheck;
 use Engine\Atomic\Core\Health\HealthCheckRenderer;
@@ -126,6 +126,8 @@ final class Bootstrap
         ConfigSchema::string('MAIL_FROM_NAME')->default('Atomic');
         ConfigSchema::string('TELEGRAM_BOT_TOKEN')->default('');
         ConfigSchema::string('TELEGRAM_CHAT_ID')->default('');
+        ConfigSchema::string('MONOPAY_TOKEN')->default('');
+        ConfigSchema::bool('MONOPAY_TEST_MODE')->default(false);
         ConfigSchema::string('OAUTH_GOOGLE_CLIENT_ID')->default('');
         ConfigSchema::string('OAUTH_GOOGLE_CLIENT_SECRET')->default('');
         ConfigSchema::string('OAUTH_GOOGLE_REDIRECT_URI')->default('');
@@ -219,12 +221,9 @@ final class Bootstrap
 
     private static function load_configuration(\Base $atomic, bool $initialize_cache = true): void
     {
-        if (ATOMIC_LOADER === 'php') {
-            (new PhpConfigLoader($atomic, $initialize_cache))->load();
-            return;
-        }
-
-        (new ConfigLoader($atomic, $initialize_cache))->load(ATOMIC_ENV);
+        // Secrets first, so config/*.php can read them with env().
+        Env::load(ATOMIC_ENV);
+        (new PhpConfigLoader($atomic, $initialize_cache))->load();
     }
 
     private static function run_health_check(\Base $atomic): never

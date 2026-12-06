@@ -152,7 +152,7 @@ class AppTest extends TestCase
             ApplicationHook::CONFIG_LOADED,
             function () use (&$fired) { $fired = true; }
         );
-        $this->app->config_loaded('env');
+        $this->app->config_loaded();
         $this->assertTrue($fired);
     }
 

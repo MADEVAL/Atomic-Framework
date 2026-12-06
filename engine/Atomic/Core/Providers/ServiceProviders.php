@@ -30,9 +30,7 @@ class ConfigServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        $app = $this->container->get(App::class);
-        $loader = defined('ATOMIC_LOADER') ? ATOMIC_LOADER : 'env';
-        $app->config_loaded($loader);
+        $this->container->get(App::class)->config_loaded();
     }
 }
 

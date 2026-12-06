@@ -2,7 +2,6 @@
 declare(strict_types=1);
 if (!defined('ATOMIC_START')) exit;
 
-define('ATOMIC_LOADER', 'env');                                     // php or env
 define('ATOMIC_PHP_ERRORS', true);                                  // Write PHP errors (true/false)
 define('ATOMIC_VERSION', '0.2.0');                                  // Framework version
 define('ATOMIC_NAME', 'Atomic Framework');                          // Framework name

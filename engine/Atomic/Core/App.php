@@ -617,9 +617,9 @@ class App {
         return $this;
     }
 
-    public function config_loaded(string $loader): self
+    public function config_loaded(): self
     {
-        Hook::instance()->do_action(ApplicationHook::CONFIG_LOADED, $this, $loader);
+        Hook::instance()->do_action(ApplicationHook::CONFIG_LOADED, $this);
         return $this;
     }
 

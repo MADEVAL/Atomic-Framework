@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Tests\Engine\Core;
 
 use Engine\Atomic\Core\Config\ConfigLoader;
+use Engine\Atomic\Core\Config\Env;
 use Engine\Atomic\Core\Config\PhpConfigLoader;
 use Engine\Atomic\Core\CacheManager;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -94,7 +95,13 @@ class ConfigParityTest extends TestCase
             }
         };
         $php_loader->set_config_path($fixture_config_dir);
-        $php_loader->load();
+        // Same boot order as Bootstrap: secrets from .env, read by config/*.php via env().
+        Env::load($env_file);
+        try {
+            $php_loader->load();
+        } finally {
+            Env::reset();
+        }
         self::$php_data = self::capture_hive($f3);
 
         $set_hive($clean_hive);
