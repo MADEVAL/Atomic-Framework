@@ -108,7 +108,7 @@ final class Bootstrap
 
     private static function load_configuration(\Base $atomic, bool $initialize_cache = true): void
     {
-        // Secrets first, so config/*.php can read them with env().
+        // Secrets first, so config/*.php can read them with env_string()/env_int()/env_bool().
         Env::load(ATOMIC_ENV);
         (new PhpConfigLoader($atomic, $initialize_cache))->load();
     }

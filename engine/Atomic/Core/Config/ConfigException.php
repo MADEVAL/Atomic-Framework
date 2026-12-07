@@ -6,7 +6,7 @@ namespace Engine\Atomic\Core\Config;
 if (!defined('ATOMIC_START')) exit;
 
 /**
- * Invalid configuration: a config/*.php value or a typed env() read has the
+ * Invalid configuration: a config/*.php value or a typed env_*() read has the
  * wrong type or a value outside the allowed set. Boot stops on it.
  * Messages name the key and the expected type, never the value itself,
  * so secrets don't end up in logs.

@@ -304,7 +304,7 @@ trait Init
         $o->writeln('  ' . $sep);
         $o->writeln();
         $o->writeln('  Settings live in config/*.php. Secrets and per-machine values live in .env,');
-        $o->writeln("  and config/*.php reads them with env('KEY', default).");
+        $o->writeln("  and config/*.php reads them with env_string()/env_int()/env_bool().");
         $o->writeln();
         $o->writeln('  1. Copy the example file:');
         $o->writeln('       cp .env.example .env');

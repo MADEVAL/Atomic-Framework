@@ -39,9 +39,7 @@ use Engine\Atomic\Enums\Role;
 SysEvents::instance()->init();
 SysHooks::instance()->init();
 
-// Config: read secrets from .env inside config/*.php
-function env(string $key, mixed $default = null): mixed { return \Engine\Atomic\Core\Config\Env::get($key, $default); }
-// Typed readers: throw ConfigException when the .env value has the wrong type.
+// Config: typed .env readers for config/*.php; they throw ConfigException on a wrong type.
 function env_string(string $key, string $default = ''): string { return \Engine\Atomic\Core\Config\Env::string($key, $default); }
 function env_int(string $key, int $default): int { return \Engine\Atomic\Core\Config\Env::int($key, $default); }
 function env_bool(string $key, bool $default): bool { return \Engine\Atomic\Core\Config\Env::bool($key, $default); }

@@ -6,8 +6,9 @@ namespace Engine\Atomic\Core\Config;
 if (!defined('ATOMIC_START')) exit;
 
 /**
- * Secrets and per-machine values from `.env`, read by config/*.php via env().
- * The real process environment wins over the file.
+ * Secrets and per-machine values from `.env`, read by config/*.php through
+ * the typed env_string()/env_int()/env_bool() readers. Nothing is guessed:
+ * the caller names the type. The real process environment wins over the file.
  */
 final class Env
 {
@@ -24,50 +25,23 @@ final class Env
         self::$values = [];
     }
 
-    public static function get(string $key, mixed $default = null): mixed
-    {
-        $value = getenv($key);
-        if ($value === false) {
-            $value = self::$values[$key] ?? null;
-        }
-        if ($value === null || $value === '') {
-            return $default;
-        }
-
-        return match (strtolower($value)) {
-            'true', '(true)' => true,
-            'false', '(false)' => false,
-            'null', '(null)' => null,
-            'empty', '(empty)' => '',
-            default => self::strip_quotes($value),
-        };
-    }
-
     /**
-     * Text value. An unquoted keyword (true/false) is a type error: quote it.
-     *
-     * @throws ConfigException
+     * Text exactly as written, minus surrounding quotes. No keyword casting:
+     * `null`, `true` or `empty` stay those words.
      */
     public static function string(string $key, string $default = ''): string
     {
-        $value = self::get($key);
-        if ($value === null) {
-            return $default;
-        }
-        if (!is_string($value)) {
-            throw new ConfigException([".env {$key} must be a string (quote it to keep a literal true/false)"]);
-        }
-        return $value;
+        return self::raw($key) ?? $default;
     }
 
     /** @throws ConfigException */
     public static function int(string $key, int $default): int
     {
-        $value = self::get($key);
+        $value = self::raw($key);
         if ($value === null) {
             return $default;
         }
-        if (!is_string($value) || preg_match('/^[+-]?\d+$/', $value) !== 1) {
+        if (preg_match('/^[+-]?\d+$/', $value) !== 1) {
             throw new ConfigException([".env {$key} must be an integer"]);
         }
         return (int)$value;
@@ -80,18 +54,29 @@ final class Env
      */
     public static function bool(string $key, bool $default): bool
     {
-        $value = self::get($key);
+        $value = self::raw($key);
         if ($value === null) {
             return $default;
         }
-        if (is_bool($value)) {
-            return $value;
-        }
-        $bool = is_string($value) ? filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) : null;
-        if ($bool === null || $value === '') {
+        $bool = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        if ($bool === null) {
             throw new ConfigException([".env {$key} must be a boolean (true/false, 1/0, yes/no, on/off)"]);
         }
         return $bool;
+    }
+
+    /** Unquoted value; null when the key is missing or empty. The real environment wins. */
+    private static function raw(string $key): ?string
+    {
+        $value = getenv($key);
+        if ($value === false) {
+            $value = self::$values[$key] ?? null;
+        }
+        if ($value === null) {
+            return null;
+        }
+        $value = self::strip_quotes($value);
+        return $value === '' ? null : $value;
     }
 
     /** @return array<string, string> */

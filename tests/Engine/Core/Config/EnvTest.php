@@ -33,40 +33,31 @@ final class EnvTest extends TestCase
         Env::load($this->file);
     }
 
-    public function test_get_returns_value_from_loaded_file(): void
+    public function test_string_returns_value_from_loaded_file(): void
     {
         $this->load("ATOMIC_ENV_TEST_SECRET=secret\n");
 
-        $this->assertSame('secret', Env::get('ATOMIC_ENV_TEST_SECRET'));
+        $this->assertSame('secret', Env::string('ATOMIC_ENV_TEST_SECRET'));
     }
 
-    public function test_get_returns_default_for_missing_or_empty_key(): void
-    {
-        $this->load("EMPTY=\n");
-
-        $this->assertSame('fallback', Env::get('MISSING', 'fallback'));
-        $this->assertSame(3306, Env::get('EMPTY', 3306));
-    }
-
-    public function test_get_strips_quotes_and_inline_comments(): void
+    public function test_string_strips_quotes_and_inline_comments(): void
     {
         $this->load("A=\"quoted # not a comment\"\nB='single'\nC=value # comment\n# D=ignored\n");
 
-        $this->assertSame('quoted # not a comment', Env::get('A'));
-        $this->assertSame('single', Env::get('B'));
-        $this->assertSame('value', Env::get('C'));
-        $this->assertNull(Env::get('D'));
+        $this->assertSame('quoted # not a comment', Env::string('A'));
+        $this->assertSame('single', Env::string('B'));
+        $this->assertSame('value', Env::string('C'));
+        $this->assertSame('missing', Env::string('D', 'missing'));
     }
 
-    public function test_get_casts_keyword_values(): void
+    public function test_string_keeps_keywords_literal(): void
     {
-        $this->load("T=true\nF=(false)\nN=null\nE=empty\nQ=\"true\"\n");
+        $this->load("T=true\nF=(false)\nN=null\nE=empty\n");
 
-        $this->assertTrue(Env::get('T'));
-        $this->assertFalse(Env::get('F'));
-        $this->assertNull(Env::get('N', 'default'));
-        $this->assertSame('', Env::get('E', 'default'));
-        $this->assertSame('true', Env::get('Q'));
+        $this->assertSame('true', Env::string('T'));
+        $this->assertSame('(false)', Env::string('F'));
+        $this->assertSame('null', Env::string('N', 'default'));
+        $this->assertSame('empty', Env::string('E', 'default'));
     }
 
     public function test_real_environment_overrides_file(): void
@@ -74,22 +65,20 @@ final class EnvTest extends TestCase
         $this->load("ATOMIC_ENV_TEST_REAL=from-file\n");
         putenv('ATOMIC_ENV_TEST_REAL=from-process');
 
-        $this->assertSame('from-process', Env::get('ATOMIC_ENV_TEST_REAL'));
+        $this->assertSame('from-process', Env::string('ATOMIC_ENV_TEST_REAL'));
     }
 
     public function test_load_ignores_missing_file(): void
     {
         Env::load($this->file);
 
-        $this->assertSame('x', Env::get('ANY', 'x'));
+        $this->assertSame('x', Env::string('ANY', 'x'));
     }
 
-    public function test_env_helper_delegates_to_env(): void
+    public function test_untyped_reader_does_not_exist(): void
     {
-        $this->load("APP_KEY=abc\n");
-
-        $this->assertSame('abc', env('APP_KEY'));
-        $this->assertSame('d', env('NOPE', 'd'));
+        $this->assertFalse(function_exists('env'));
+        $this->assertFalse(method_exists(Env::class, 'get'));
     }
 
     #[DataProvider('quote_characters')]
@@ -99,7 +88,7 @@ final class EnvTest extends TestCase
         $this->load('ATOMIC_ENV_TEST_PASSWORD=' . $quote . $password . $quote . " # database password
 ");
 
-        $this->assertSame($password, Env::get('ATOMIC_ENV_TEST_PASSWORD'));
+        $this->assertSame($password, Env::string('ATOMIC_ENV_TEST_PASSWORD'));
     }
 
     public static function quote_characters(): array
@@ -113,7 +102,7 @@ final class EnvTest extends TestCase
         $this->load('ATOMIC_ENV_TEST_PASSWORD="' . $password . "\"
 ");
 
-        $this->assertSame($password, Env::get('ATOMIC_ENV_TEST_PASSWORD'));
+        $this->assertSame($password, Env::string('ATOMIC_ENV_TEST_PASSWORD'));
     }
 
     public function test_parse_trims_keys_and_values_and_skips_comments_and_blank_lines(): void
@@ -169,6 +158,16 @@ NO_EQUALS
         $this->assertFalse(Env::bool('MISSING', false));
     }
 
+    public function test_bool_accepts_quoted_values(): void
+    {
+        $this->load("A=\"true\"
+B='0'
+");
+
+        $this->assertTrue(Env::bool('A', false));
+        $this->assertFalse(Env::bool('B', true));
+    }
+
     public function test_bool_rejects_non_boolean_values(): void
     {
         $this->load("DEBUG_MODE=maybe\n");
@@ -186,15 +185,6 @@ NO_EQUALS
         $this->assertSame('true', Env::string('QUOTED'));
         $this->assertSame('fallback', Env::string('EMPTY', 'fallback'));
         $this->assertSame('', Env::string('MISSING'));
-    }
-
-    public function test_string_rejects_unquoted_keyword_that_casts_to_bool(): void
-    {
-        $this->load("ATOMIC_ENV_TEST_PASSWORD=true\n");
-
-        $this->expectException(ConfigException::class);
-        $this->expectExceptionMessage('.env ATOMIC_ENV_TEST_PASSWORD must be a string (quote it');
-        Env::string('ATOMIC_ENV_TEST_PASSWORD');
     }
 
     public function test_type_errors_never_include_the_value(): void

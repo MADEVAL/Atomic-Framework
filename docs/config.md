@@ -24,13 +24,13 @@ Use the typed readers. They throw when the value has the wrong type, so a bad `.
 
 | Reader | Accepts | Rejects |
 |--------|---------|---------|
-| `env_string()` | any text | an unquoted `true`/`false` (quote it to keep it literal) |
+| `env_string()` | any text, kept literally (`null`, `true`, `empty` stay words) | nothing |
 | `env_int()` | `3306`, `-5`, `+7` | `abc`, `12x`, `1.5` |
 | `env_bool()` | `true`/`false`, `1`/`0`, `yes`/`no`, `on`/`off` | anything else |
 
-For all of them the real process environment wins over `.env`, and a missing or empty key returns the default. Errors name the key, never the value.
+For all of them the real process environment wins over `.env`, surrounding quotes are removed, and a missing or empty key returns the default. Errors name the key, never the value.
 
-The untyped `env()` is still available: it returns strings and turns `true`, `false`, `null` and `empty` (optionally in parentheses) into `true`, `false`, `null` and `''`.
+There is no untyped `env()`: every read names its type, so nothing is guessed from the value.
 
 The skeleton `.env.example` lists exactly the keys the default config reads (checked by `EnvExampleCoverageTest`).
 
@@ -44,7 +44,7 @@ The skeleton `.env.example` lists exactly the keys the default config reads (che
 - a framework file has a key the framework does not read, such as a typo (`'debgu'`). `auth.php`, `filesystems.php`, `middleware.php` and `providers.php` are read by other components and are not checked;
 - a config file does not return an array, or a typed `env_*()` reader in it fails.
 
-Numeric strings are accepted for integers and `'true'`/`'false'`/`'1'`/`'0'` for booleans, so plain `env()` values still work. Messages never include the value.
+Numeric strings are accepted for integers and `'true'`/`'false'`/`'1'`/`'0'` for booleans. Messages never include the value.
 
 `DOMAIN`, `APP_KEY`, `APP_UUID` and `APP_ENCRYPTION_KEY` are then checked on the loaded hive by `BootstrapConfigurationValidator`, whichever file or `.env` key they came from. `php atomic health` reports config errors without stopping.
 

@@ -39,8 +39,8 @@ final class HealthCheckBootstrapTest extends TestCase
         file_put_contents($directory . '/app.php', $broken_php ? '<?php return [;' : '<?php return [];');
         file_put_contents($directory . '/database.php', "<?php return [
             'default' => 'mysql',
-            'connections' => ['mysql' => ['host' => '127.0.0.1', 'port' => env('HEALTH_DB_PORT', 3306), 'db' => 'health_test', 'username' => 'health_test', 'password' => 'invalid']],
-            'redis' => ['host' => '127.0.0.1', 'port' => env('HEALTH_REDIS_PORT', 6379)],
+            'connections' => ['mysql' => ['host' => '127.0.0.1', 'port' => env_int('HEALTH_DB_PORT', 3306), 'db' => 'health_test', 'username' => 'health_test', 'password' => 'invalid']],
+            'redis' => ['host' => '127.0.0.1', 'port' => env_int('HEALTH_REDIS_PORT', 6379)],
         ];");
         file_put_contents($directory . '/cache.php', "<?php return ['default' => 'db'];");
         file_put_contents($directory . '/session.php', "<?php return ['driver' => 'redis'];");
