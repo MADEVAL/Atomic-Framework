@@ -163,7 +163,7 @@
     return lists.get(tab);
   };
 
-  function applyList(page, state, fresh) {
+  function applyList(page, state, fresh, addedRows = null) {
     // A page can open on another pill than "all" (Security: sessions, Database: the app's tables).
     if (!state.opened) {
       state.opened = true;
@@ -174,9 +174,16 @@
     const searched = rows.filter(row => !needle || row.dataset.text.includes(needle));
     // Logs count levels over every loaded line, whatever the search.
     const counted = 'countAll' in page.dataset ? rows : searched;
-    const matching = key => counted.filter(row => row.dataset.keys.split(' ').includes(key)).length;
-    const visible = new Set(searched.filter(row => row.dataset.keys.split(' ').includes(state.filter)));
-    const shownIn = root => findAll('[data-row]', root).filter(row => visible.has(row)).length;
+    const counts = new Map();
+    counted.forEach(row => {
+      row.dataset.keys.split(' ').forEach(key => counts.set(key, (counts.get(key) || 0) + 1));
+    });
+    const matching = key => counts.get(key) || 0;
+    const filter = ' ' + state.filter + ' ';
+    const visible = new Set(searched.filter(row => (' ' + row.dataset.keys + ' ').includes(filter)));
+    const shownIn = root => root === page
+      ? visible.size
+      : findAll('[data-row]', root).filter(row => visible.has(row)).length;
 
     findAll('[data-count]', page).forEach(node => {
       if (node.dataset.count === '@group') return;
@@ -212,20 +219,22 @@
     });
     findAll('.pill[data-filter]', page).forEach(pill => pill.classList.toggle('is-on', pill.dataset.filter === state.filter));
     rows.forEach(row => {
-      row.classList.toggle('hide', !visible.has(row));
-      row.classList.toggle('is-on', row.dataset.row === state.selected);
+      const hide = !visible.has(row);
+      const on = row.dataset.row === state.selected;
+      if (row.classList.contains('hide') !== hide) row.classList.toggle('hide', hide);
+      if (row.classList.contains('is-on') !== on) row.classList.toggle('is-on', on);
     });
     findAll('[data-empty]', page).forEach(node => node.classList.toggle('hide', shownIn(node.closest('.list') || page) > 0));
     findAll('[data-when]', page).forEach(node => node.classList.toggle('hide', node.dataset.when !== state.filter));
 
     const search = find('[data-search]', page);
     if (search.value !== state.search) search.value = state.search;
-    showDrawer(page, state, fresh);
+    showDrawer(page, state, fresh, addedRows);
   }
 
   // The drawer shows the selected row's <template>, even while a filter hides the row.
-  function showDrawer(page, state, fresh) {
-    if ('inline' in page.dataset) return showInline(page, state);
+  function showDrawer(page, state, fresh, addedRows = null) {
+    if ('inline' in page.dataset) return showInline(page, state, addedRows);
     const drawer = find('.drawer', page);
     if (!drawer) return; // a list without details
     const row = state.selected == null ? null : rows(page).find(item => item.dataset.row === state.selected);
@@ -245,25 +254,41 @@
      The open line shows its <template> under it. A line opens only when that shows
      something new: a message cut off by the single-line layout, or a hive dump.
      Wrapped lines show the whole message already, so only their dump is left. */
-  function showInline(page, state) {
-    findAll('.log-main', page).forEach(main => main.classList.toggle('is-wrapped', !!state.wrap));
-    findAll('[data-wrap]', page).forEach(button => button.classList.toggle('is-on', !!state.wrap));
-    rows(page).forEach(row => {
-      const open = row.dataset.row === state.selected && ('dump' in row.dataset || !state.wrap);
-      const more = find(':scope > .more', row);
-      row.classList.toggle('is-open', open);
-      if (!open) {
-        if (more) more.remove();
-        return;
-      }
-      if (more && more.dataset.wrap === String(!!state.wrap)) return;
-      if (more) more.remove();
-      const fresh = find(':scope > template', row).content.firstElementChild.cloneNode(true);
-      fresh.dataset.wrap = String(!!state.wrap);
-      if (state.wrap) findAll(':scope > .code', fresh).forEach(node => node.remove());
-      row.appendChild(fresh);
+  function showInline(page, state, addedRows = null) {
+    const wrapped = !!state.wrap;
+    findAll('.log-main', page).forEach(main => {
+      if (main.classList.contains('is-wrapped') !== wrapped) main.classList.toggle('is-wrapped', wrapped);
     });
-    markExpandable(page, state);
+    findAll('[data-wrap]', page).forEach(button => {
+      if (button.classList.contains('is-on') !== wrapped) button.classList.toggle('is-on', wrapped);
+    });
+    const selectedRow = state.selected == null
+      ? null
+      : rows(page).find(row => row.dataset.row === state.selected);
+    findAll('.log-line.is-open', page).forEach(row => {
+      if (row === selectedRow) return;
+      row.classList.remove('is-open');
+      const more = find(':scope > .more', row);
+      if (more) more.remove();
+    });
+    if (selectedRow) {
+      const open = 'dump' in selectedRow.dataset || !wrapped;
+      let more = find(':scope > .more', selectedRow);
+      if (!open) {
+        if (selectedRow.classList.contains('is-open')) selectedRow.classList.remove('is-open');
+        if (more) more.remove();
+      } else {
+        if (!selectedRow.classList.contains('is-open')) selectedRow.classList.add('is-open');
+        if (!(more && more.dataset.wrap === String(wrapped))) {
+          if (more) more.remove();
+          const fresh = find(':scope > template', selectedRow).content.firstElementChild.cloneNode(true);
+          fresh.dataset.wrap = String(wrapped);
+          if (wrapped) findAll(':scope > .code', fresh).forEach(node => node.remove());
+          selectedRow.appendChild(fresh);
+        }
+      }
+    }
+    markExpandable(page, state, addedRows);
   }
 
   const canExpand = (row, state) => 'dump' in row.dataset
@@ -272,10 +297,12 @@
       return message.scrollWidth > message.clientWidth;
     })()));
 
-  function markExpandable(page, state) {
-    rows(page).forEach(row => {
-      if (!row.classList.contains('hide')) row.classList.toggle('can-open', canExpand(row, state));
-    });
+  function markExpandable(page, state, scope = null) {
+    const source = scope ? scope.filter(row => row.isConnected) : rows(page);
+    const visible = source.filter(row => !row.classList.contains('hide'));
+    // Read layout for every row before writing classes, so checking a big log reflows once.
+    const expandable = visible.map(row => canExpand(row, state));
+    visible.forEach((row, index) => row.classList.toggle('can-open', expandable[index]));
   }
 
   let resizeQueued = false;
@@ -290,26 +317,44 @@
   });
 
   /* ── Older lines (Logs) ──
-     [data-more=url] marks where older lines load from. Once it nears the screen its
-     page is fetched and appended; pages overlap as lines arrive (offsets shift), so
-     lines already loaded are dropped. Identical lines are counted, so repeats in the
-     same second survive. */
-  const PRELOAD_MARGIN = '0px 0px 600px 0px';
-  let moreObserver = null;
+     [data-more=url] marks where older lines load from. It is checked only when
+     the user scrolls, so a filter that hides the loaded rows cannot cascade
+     through every older page on its own. Pages overlap as new lines arrive, so
+     lines already loaded are dropped. Identical lines are counted. */
+  const PRELOAD_PX = 600;
   let moreBusy = false;
+  let moreCheckQueued = false;
 
   function watchMore() {
-    if (!('IntersectionObserver' in window)) return;
-    if (!moreObserver) {
-      moreObserver = new IntersectionObserver(entries => {
-        const entry = entries.find(item => item.isIntersecting);
-        if (entry) loadMore(entry.target);
-      }, { rootMargin: PRELOAD_MARGIN });
-    }
-    moreObserver.disconnect();
-    const marker = active && find('[data-more]', pane(active));
-    if (marker && !marker.dataset.failed) moreObserver.observe(marker);
+    // Loading is scroll-driven: switching tabs or applying a filter never fetches older pages.
   }
+
+  function checkMore() {
+    if (moreBusy || !active) return;
+    const section = pane(active);
+    const marker = section && find('[data-more]', section);
+    if (!marker || marker.dataset.failed) return;
+    const page = marker.closest('[data-list]');
+    if (!page) return;
+    if (marker.getBoundingClientRect().top <= window.innerHeight + PRELOAD_PX) loadMore(marker);
+  }
+
+  function queueMoreCheck() {
+    if (moreCheckQueued) return;
+    moreCheckQueued = true;
+    requestAnimationFrame(() => {
+      moreCheckQueued = false;
+      checkMore();
+    });
+  }
+
+  window.addEventListener('scroll', queueMoreCheck, { passive: true });
+  window.addEventListener('resize', queueMoreCheck);
+  window.addEventListener('wheel', queueMoreCheck, { passive: true });
+  window.addEventListener('touchmove', queueMoreCheck, { passive: true });
+  document.addEventListener('keydown', event => {
+    if (!isTyping(event.target) && ['PageDown', 'End', 'ArrowDown', ' '].includes(event.key)) queueMoreCheck();
+  });
 
   const lineCounts = list => {
     const counts = new Map();
@@ -328,11 +373,25 @@
     });
   }
 
-  function placeLines(page, list) {
+  const byTsDesc = (a, b) => (a.dataset.ts < b.dataset.ts) - (a.dataset.ts > b.dataset.ts);
+
+  // Adds only the new rows; existing DOM rows stay in place.
+  function insertLines(page, incoming) {
     const box = find('[data-lines]', page);
-    if (page.dataset.sort) list.sort((a, b) => (a.dataset.ts < b.dataset.ts) - (a.dataset.ts > b.dataset.ts));
-    box.prepend(...list);
-    numberLines(page);
+    if (!box || !incoming.length) return;
+    const existing = rows(page);
+    const empty = find(':scope > .empty', box);
+    const ordered = page.dataset.sort ? incoming.slice().sort(byTsDesc) : incoming;
+    const oldest = existing.length ? existing[existing.length - 1].dataset.ts : null;
+    const fragment = document.createDocumentFragment();
+
+    if (!page.dataset.sort || !existing.length || ordered[0].dataset.ts <= oldest) {
+      fragment.append(...ordered);
+    } else {
+      // Rare cross-channel overlap: merge in timestamp order.
+      fragment.append(...existing.concat(ordered).sort(byTsDesc));
+    }
+    box.insertBefore(fragment, empty);
   }
 
   // Identical lines share a key (data-key); their row ids count them, so each opens on its own.
@@ -341,7 +400,8 @@
     rows(page).forEach(row => {
       const n = seen.get(row.dataset.key) || 0;
       seen.set(row.dataset.key, n + 1);
-      row.dataset.row = row.dataset.key + '.' + n;
+      const id = row.dataset.key + '.' + n;
+      if (row.dataset.row !== id) row.dataset.row = id;
     });
   }
 
@@ -367,12 +427,14 @@
       incoming.innerHTML = html;
       const parts = Array.from(incoming.content.children); // a fragment has no :scope
       const have = rows(page);
-      placeLines(page, have.concat(unseen(have, parts.filter(node => 'row' in node.dataset))));
+      const added = unseen(have, parts.filter(node => 'row' in node.dataset));
+      insertLines(page, added);
+      numberLines(page);
       const next = parts.find(node => 'more' in node.dataset);
       if (next) marker.replaceWith(next);
       else marker.remove();
       setMoreStatus(page, next ? 'Scroll for older lines' : 'Start of log');
-      applyList(page, listState(tab));
+      applyList(page, listState(tab), false, added);
     } catch (error) {
       if (!page.isConnected) return;
       marker.dataset.failed = '1';
@@ -385,7 +447,6 @@
     } finally {
       moreBusy = false;
     }
-    watchMore();
   }
 
   /* A refresh of the same channel and date keeps the older lines already loaded
@@ -394,7 +455,8 @@
     const page = find('[data-log-scope]', target);
     if (!previous || !page || previous.scope !== page.dataset.logScope) return;
     const fresh = rows(page);
-    placeLines(page, fresh.concat(unseen(fresh, previous.rows)));
+    insertLines(page, unseen(fresh, previous.rows));
+    numberLines(page);
     const marker = find('[data-more]', page);
     if (marker && previous.marker) marker.replaceWith(previous.marker);
     else if (marker && !previous.marker) marker.remove();

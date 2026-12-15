@@ -223,9 +223,10 @@ final class Ui
     /** @param int $occurrence how many identical lines come before this one, so row ids stay unique */
     public function log_line(LogLine $line, Links $links, int $occurrence = 0): Html
     {
-        $message = static fn (): Html => Html::join(array_map(
+        $parts = $line->parts();
+        $message = Html::join(array_map(
             static fn (string $part, int $i): Html|string => $i % 2 ? Html::el('strong', [], $part) : $part,
-            $line->parts(), array_keys($line->parts())));
+            $parts, array_keys($parts)));
 
         return Html::el('div', [
             'class' => ['log-line', $line->is_error() ? 'is-err' : null],
@@ -242,11 +243,11 @@ final class Ui
                 Html::el('span', ['class' => 'ts mono'], $line->time()),
                 $this->status($line->status()),
                 Html::el('span', ['class' => 'log-ch'], $line->channel),
-                Html::el('span', ['class' => 'msg mono'], $message()),
+                Html::el('span', ['class' => 'msg mono'], $message),
                 $this->copy($line->text(), 'Copy this line')),
             // .code is left out while lines are wrapped: they show the whole message already.
             Html::el('template', [], Html::el('div', ['class' => 'more'],
-                $this->code('Message', $line->message, wrap: true, tall: true, highlighted: $message()),
+                $this->code('Message', $line->message, wrap: true, tall: true, highlighted: $message),
                 $line->dump_id === null ? null : $this->kv('Hive dump', $line->dump_id,
                     mono: true,
                     copy: $line->dump_id,

@@ -87,6 +87,72 @@ class Filesystem
         return $count;
     }
 
+    public function count_lines_from(string $file, int $offset, int $chunk_size = 65536): int|false
+    {
+        $offset = max(0, $offset);
+        $fh = @fopen($file, 'rb');
+        if ($fh === false) return false;
+
+        $continuation = false;
+        if ($offset > 0) {
+            if (fseek($fh, $offset - 1) !== 0) {
+                fclose($fh);
+                return false;
+            }
+            $previous = fread($fh, 1);
+            if ($previous === false || $previous === '') {
+                fclose($fh);
+                return 0;
+            }
+            $continuation = $previous !== "\n";
+            if (fseek($fh, $offset) !== 0) {
+                fclose($fh);
+                return false;
+            }
+        }
+
+        $count = 0;
+        $remainder = '';
+        $first = true;
+
+        while (!feof($fh)) {
+            $chunk = fread($fh, $chunk_size);
+            if ($chunk === false) break;
+
+            $data = $remainder . $chunk;
+            $lines = explode("\n", $data);
+            $remainder = array_pop($lines);
+
+            foreach ($lines as $line) {
+                if ($first && $continuation) {
+                    $first = false;
+                    continue;
+                }
+                $first = false;
+                if (rtrim($line, "\r") !== '') {
+                    $count++;
+                }
+            }
+        }
+
+        if (!($first && $continuation) && rtrim($remainder, "\r") !== '') {
+            $count++;
+        }
+
+        fclose($fh);
+        return $count;
+    }
+
+    public function inode(string $file): int|false
+    {
+        $stat = @stat($file);
+        if ($stat === false || !isset($stat['ino'])) {
+            return false;
+        }
+
+        return (int)$stat['ino'];
+    }
+
     public function read_lines_from_end(string $file, int $offset, int $limit, int $chunk_size = 8192): array|false
     {
         $fh = @fopen($file, 'rb');

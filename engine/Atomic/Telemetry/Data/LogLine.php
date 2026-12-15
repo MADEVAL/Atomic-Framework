@@ -8,6 +8,8 @@ final class LogLine
 {
     private const MARKER = '/(\[(?:ONERROR|HIVE)\])/i';
 
+    private ?string $key_cache = null;
+
     public function __construct(
         public readonly ?string $ts,
         public readonly string $level,
@@ -75,6 +77,6 @@ final class LogLine
     /** Identifies a line across pages and refreshes; identical lines in one second share it. */
     public function key(): string
     {
-        return substr(md5($this->ts . '|' . $this->channel . '|' . $this->message), 0, 16);
+        return $this->key_cache ??= substr(md5($this->ts . '|' . $this->channel . '|' . $this->message), 0, 16);
     }
 }

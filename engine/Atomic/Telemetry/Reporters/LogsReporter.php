@@ -72,26 +72,10 @@ class LogsReporter
     {
         $logs_dir = $this->logs_dir();
         $filesystem = Filesystem::instance();
-        $channels = Log::get_channel_names();
-
-        $cached = Transient::get('telemetry.log_channel_counts');
-        $cached_counts = is_array($cached) ? $cached : [];
-
         $out = [];
-        $counts_changed = false;
-        foreach ($channels as $channel) {
+        foreach (Log::get_channel_names() as $channel) {
             $channel = (string)$channel;
-            $count = $cached_counts[$channel] ?? null;
-            if (!is_int($count)) {
-                $count = $this->count_channel_lines($filesystem, $logs_dir, $channel);
-                $cached_counts[$channel] = $count;
-                $counts_changed = true;
-            }
-            $out[] = ['name' => $channel, 'count' => $count];
-        }
-
-        if ($counts_changed) {
-            Transient::set('telemetry.log_channel_counts', $cached_counts, 60);
+            $out[] = ['name' => $channel, 'count' => $this->count_channel_lines($filesystem, $logs_dir, $channel)];
         }
 
         return $out;
@@ -107,15 +91,108 @@ class LogsReporter
                 return 0;
             }
 
-            return (int)($filesystem->count_lines($path) ?: 0);
+            return $this->line_stats($channel, '', $path, $filesystem)['total'];
         }
-        $path = $logs_dir . DIRECTORY_SEPARATOR . $this->build_dated_filename($filename, (string)$dates[0]);
+        $date = (string)$dates[0];
+        $path = $logs_dir . DIRECTORY_SEPARATOR . $this->build_dated_filename($filename, $date);
         if (!$filesystem->is_file($path)) {
             return 0;
         }
-        $count = $filesystem->count_lines($path);
 
-        return (int)($count ?: 0);
+        return $this->line_stats($channel, $date, $path, $filesystem)['total'];
+    }
+
+    /** @return array{total:int, size:int, mtime:int, inode:int, signature:string} */
+    private function line_stats(string $channel, string $date, string $path, Filesystem $filesystem): array
+    {
+        $cache_channel = ($channel ?: 'default') . ':' . ($date ?: 'none');
+        $meta_key = "log_meta:{$cache_channel}";
+
+        $mtime_raw = $filesystem->modified_time($path);
+        if ($mtime_raw === false) {
+            Log::warning('Telemetry logs failed to read modified_time for: ' . $path);
+        }
+        $current_mtime = $mtime_raw !== false ? (int)$mtime_raw : 0;
+
+        $size_raw = $filesystem->filesize($path);
+        if ($size_raw === false) {
+            Log::warning('Telemetry logs failed to read filesize for: ' . $path);
+        }
+        $current_size = $size_raw !== false ? (int)$size_raw : 0;
+
+        $inode_raw = $filesystem->inode($path);
+        $current_inode = $inode_raw !== false ? (int)$inode_raw : 0;
+
+        $meta = $this->cache_get($meta_key);
+        $meta_data = is_array($meta) ? $meta : null;
+        $total = null;
+
+        if ($meta_data !== null && isset($meta_data['total'], $meta_data['size'], $meta_data['mtime'])) {
+            $previous_size = (int)$meta_data['size'];
+            $previous_mtime = (int)$meta_data['mtime'];
+            $previous_inode = isset($meta_data['inode']) ? (int)$meta_data['inode'] : null;
+            $same_file = $previous_inode === null || $current_inode === 0 || $previous_inode === $current_inode;
+
+            if ($same_file && $current_size === $previous_size && $current_mtime === $previous_mtime) {
+                $total = (int)$meta_data['total'];
+            } elseif ($same_file && $current_size > $previous_size) {
+                $added = $filesystem->count_lines_from($path, $previous_size);
+                if ($added !== false) {
+                    $total = (int)$meta_data['total'] + $added;
+                }
+            }
+        }
+
+        if ($total === null) {
+            $counted = $filesystem->count_lines($path);
+            if ($counted === false) {
+                Log::warning('Telemetry logs failed to count lines for: ' . $path);
+                $counted = 0;
+            }
+            $total = (int)$counted;
+        }
+
+        if (
+            $meta_data === null
+            || !isset($meta_data['total'], $meta_data['size'], $meta_data['mtime'], $meta_data['inode'])
+            || (int)$meta_data['total'] !== $total
+            || (int)$meta_data['size'] !== $current_size
+            || (int)$meta_data['mtime'] !== $current_mtime
+            || (int)$meta_data['inode'] !== $current_inode
+        ) {
+            $this->cache_set($meta_key, [
+                'mtime' => $current_mtime,
+                'size'  => $current_size,
+                'inode' => $current_inode,
+                'total' => $total,
+            ], 86400 * 30);
+        }
+
+        return [
+            'total'     => $total,
+            'size'      => $current_size,
+            'mtime'     => $current_mtime,
+            'inode'     => $current_inode,
+            'signature' => $current_size . ':' . $current_mtime . ':' . $current_inode,
+        ];
+    }
+
+    private function cache_get(string $key): mixed
+    {
+        try {
+            return Transient::get($key);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function cache_set(string $key, mixed $value, int $ttl): void
+    {
+        try {
+            Transient::set($key, $value, $ttl);
+        } catch (\Throwable) {
+            // Telemetry keeps working without a cache store; it just re-reads the page.
+        }
     }
 
     /** @return array{count:int, mtime:int, channel:string, date:string, dates:list<string>} the GET /telemetry/log-stat shape */
@@ -134,20 +211,11 @@ class LogsReporter
             ];
         }
 
-        $count = $filesystem->count_lines($path);
-        if ($count === false) {
-            Log::warning('Telemetry log_stat failed to count lines in log file: ' . $path);
-            $count = 0;
-        }
-        $mtime = $filesystem->modified_time($path);
-        if ($mtime === false) {
-            Log::warning('Telemetry log_stat failed to read filemtime for: ' . $path);
-            $mtime = 0;
-        }
+        $stats = $this->line_stats($channel, $log_target['date'], $path, $filesystem);
 
         return [
-            'count'   => $count,
-            'mtime'   => (int)$mtime,
+            'count'   => $stats['total'],
+            'mtime'   => $stats['mtime'],
             'channel' => $channel,
             'date'    => $log_target['date'],
             'dates'   => $log_target['dates'],
@@ -155,7 +223,8 @@ class LogsReporter
     }
 
     /**
-     * Pages after the first are cached until the file changes.
+     * Pages are cached per visible file snapshot. The cache key is stable, so a
+     * growing file overwrites its old entry instead of leaking a new generation.
      *
      * @return array<string, mixed> the GET /telemetry/logs shape: channel, date, dates, lines, pagination
      */
@@ -177,76 +246,30 @@ class LogsReporter
         $page     = max(1, $page);
         $per_page = min(self::MAX_PER_PAGE, max(1, $per_page));
 
-        $cache_channel  = ($channel ?: 'default') . ':' . ($log_target['date'] ?: 'none');
-        $meta_key       = "log_meta:{$cache_channel}";
+        $stats = $this->line_stats($channel, $log_target['date'], $path, $filesystem);
+        $total = $stats['total'];
+        $signature = $stats['signature'];
 
-        $current_mtime_raw = $filesystem->modified_time($path);
-        if ($current_mtime_raw === false) {
-            Log::warning('Telemetry logs failed to read modified_time for: ' . $path);
-        }
-        $current_mtime = $current_mtime_raw !== false ? (int)$current_mtime_raw : 0;
-
-        $current_size_raw = $filesystem->filesize($path);
-        if ($current_size_raw === false) {
-            Log::warning('Telemetry logs failed to read filesize for: ' . $path);
-        }
-        $current_size = $current_size_raw !== false ? (int)$current_size_raw : 0;
-
-        $meta = Transient::get($meta_key, Transient::DRIVER_REDIS);
-        $meta_data = is_array($meta) ? $meta : null;
-        $generation = ($meta_data !== null && isset($meta_data['gen'])) ? max(1, (int)$meta_data['gen']) : 1;
-        $meta_changed = ($meta_data === null || !isset($meta_data['mtime'], $meta_data['size'], $meta_data['gen']));
-
-        $content_changed = false;
-        if ($meta_data !== null && isset($meta_data['mtime'], $meta_data['size'])) {
-            $content_changed = ((int)$meta_data['mtime'] !== $current_mtime) || ((int)$meta_data['size'] !== $current_size);
-            if ($content_changed) {
-                $generation++;
-                $meta_changed = true;
-            }
-        }
-
-        if (!$content_changed && $meta_data !== null && isset($meta_data['total'])) {
-            $total = (int)$meta_data['total'];
-        } else {
-            $counted = $filesystem->count_lines($path);
-            if ($counted === false) {
-                Log::warning('Telemetry logs failed to count lines for: ' . $path);
-                $counted = 0;
-            }
-            $total = $counted;
-            $meta_changed = true;
-        }
-
-        if ($meta_changed) {
-            Transient::set($meta_key, [
-                'mtime' => $current_mtime,
-                'size'  => $current_size,
-                'gen'   => $generation,
-                'total' => $total,
-            ], 86400 * 30, Transient::DRIVER_REDIS);
+        $cache_channel = ($channel ?: 'default') . ':' . ($log_target['date'] ?: 'none');
+        $cache_key = "log_page:{$cache_channel}:{$page}:{$per_page}";
+        $cached = $this->cache_get($cache_key);
+        if (
+            is_array($cached)
+            && ($cached['signature'] ?? null) === $signature
+            && is_array($cached['data'] ?? null)
+        ) {
+            return $cached['data'];
         }
 
         $last_page = max(1, (int)ceil($total / $per_page));
-        $cache_key = "log_page:{$cache_channel}:{$generation}:{$page}:{$per_page}";
-
-        if ($page > 1) {
-            $cached = Transient::get($cache_key, Transient::DRIVER_REDIS);
-            $cached_last_page = is_array($cached) ? (int)($cached['pagination']['last_page'] ?? 0) : 0;
-            if (
-                $cached !== null
-                && $cached !== false
-                && $this->can_use_cached_log_page($page, $cached_last_page)
-            ) {
-                return $cached;
-            }
-        }
-
         $offset = ($page - 1) * $per_page;
-        $page_lines = $filesystem->read_lines_from_end($path, $offset, $per_page);
-        if ($page_lines === false) {
-            Log::warning('Telemetry logs failed to read log file: ' . $path);
-            $page_lines = [];
+        $page_lines = [];
+        if ($offset < $total) {
+            $page_lines = $filesystem->read_lines_from_end($path, $offset, $per_page);
+            if ($page_lines === false) {
+                Log::warning('Telemetry logs failed to read log file: ' . $path);
+                $page_lines = [];
+            }
         }
 
         $out = [];
@@ -294,9 +317,10 @@ class LogsReporter
             ],
         ];
 
-        if ($this->should_cache_log_page($page, $last_page)) {
-            Transient::set($cache_key, $response_data, 86400 * 30, Transient::DRIVER_REDIS);
-        }
+        $this->cache_set($cache_key, [
+            'signature' => $signature,
+            'data'      => $response_data,
+        ], 86400 * 30);
 
         return $response_data;
     }
@@ -397,21 +421,4 @@ class LogsReporter
         ];
     }
 
-    private function can_use_cached_log_page(int $page, int $cached_last_page): bool
-    {
-        if ($cached_last_page <= 0) {
-            return false;
-        }
-
-        return $page > 1 && $page <= $cached_last_page;
-    }
-
-    private function should_cache_log_page(int $page, int $last_page): bool
-    {
-        if ($last_page <= 1) {
-            return false;
-        }
-
-        return $page > 1 && $page <= $last_page;
-    }
 }
