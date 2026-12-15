@@ -24,12 +24,15 @@ abstract class Server
     protected array $connections = [];
     private ?string $pubsub_channel = null;
     protected ?RedisClient $async_redis = null;
+    private TelemetryFlusher $telemetry_flusher;
 
     public function __construct(
         private string $listen,
         private int $worker_count = 1,
-        private string $mode = self::MODE_FOREGROUND
+        private string $mode = self::MODE_FOREGROUND,
+        ?TelemetryFlusher $telemetry_flusher = null
     ) {
+        $this->telemetry_flusher = $telemetry_flusher ?? new TelemetryFlusher();
         if (!in_array($this->mode, [self::MODE_FOREGROUND, self::MODE_BACKGROUND], true)) {
             throw new \InvalidArgumentException(
                 'WebSocket server mode must be one of: ' . self::MODE_FOREGROUND . ', ' . self::MODE_BACKGROUND . '.'
@@ -120,11 +123,7 @@ abstract class Server
         $self = $this;
 
         $worker->onWorkerStart = function() use ($self): void {
-            $self->init_async_redis();
-            $self->on_worker_start();
-            if ($self->pubsub_channel !== null) {
-                $self->start_pubsub($self->pubsub_channel);
-            }
+            $self->handle_worker_start();
         };
 
         $worker->onConnect = function(TcpConnection $tcp) use ($self): void {
@@ -167,6 +166,10 @@ abstract class Server
             unset($self->connections[$socket_int]);
         };
 
+        $worker->onWorkerStop = function() use ($self): void {
+            $self->handle_worker_stop();
+        };
+
         $daemonize = $this->mode === self::MODE_BACKGROUND;
         Worker::$daemonize = $daemonize;
 
@@ -176,6 +179,21 @@ abstract class Server
             : [$argv[0] ?? 'atomic', 'start'];
 
         Worker::runAll();
+    }
+
+    protected function handle_worker_start(): void
+    {
+        $this->init_async_redis();
+        $this->on_worker_start();
+        $this->telemetry_flusher->start();
+        if ($this->pubsub_channel !== null) {
+            $this->start_pubsub($this->pubsub_channel);
+        }
+    }
+
+    protected function handle_worker_stop(): void
+    {
+        $this->telemetry_flusher->stop();
     }
 
     public function start_pubsub(string $channel): void

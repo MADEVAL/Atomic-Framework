@@ -198,4 +198,18 @@ final class StatsRecorderTest extends StatsDbTestCase
 
         self::assertGreaterThan(0, StatsQuery::lifetime('worker.metric'));
     }
+
+    public function test_observe_quota_scope_flushes_when_buffer_fills(): void
+    {
+        $recorder = StatsRecorder::instance();
+        for ($i = 0; $i < 500; $i++) {
+            $recorder->observe_quota_scope('scope:' . $i, 'free');
+        }
+
+        self::assertFalse($recorder->has_pending());
+        $rows = (array)StatsConnection::db()->exec(
+            'SELECT COUNT(*) AS total FROM `' . StatsConnection::table(StatsConnection::TABLE_QUOTA_SCOPES) . '`',
+        );
+        self::assertSame(500, (int)$rows[0]['total']);
+    }
 }

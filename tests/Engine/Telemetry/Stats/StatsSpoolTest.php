@@ -143,6 +143,27 @@ final class StatsSpoolTest extends StatsDbTestCase
         self::assertSame(4, StatsQuery::lifetime('spool.metric'));
     }
 
+    public function test_flush_if_pending_spools_when_connection_is_not_open(): void
+    {
+        $recorder = StatsRecorder::instance();
+        $recorder->record('worker.spool.metric', 2);
+        $recorder->observe_quota_scope('user:11', 'free');
+        ConnectionManager::instance()->close_sql();
+
+        $recorder->flush_if_pending();
+
+        self::assertFalse($recorder->has_pending());
+        self::assertFalse(ConnectionManager::instance()->has_db());
+        self::assertNotEmpty(\glob($this->spool_dir . 'telemetry-stats*.spool') ?: []);
+
+        $recorder->drain();
+        self::assertSame(2, StatsQuery::lifetime('worker.spool.metric'));
+        $scopes = (array)StatsConnection::db()->exec(
+            'SELECT scope FROM `' . StatsConnection::table(StatsConnection::TABLE_QUOTA_SCOPES) . '`',
+        );
+        self::assertSame('user:11', (string)$scopes[0]['scope']);
+    }
+
     public function test_flush_job_persists_the_spool(): void
     {
         $recorder = StatsRecorder::instance();

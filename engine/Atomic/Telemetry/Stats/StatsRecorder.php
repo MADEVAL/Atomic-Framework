@@ -162,6 +162,7 @@ final class StatsRecorder
             'first_seen' => time(),
             'last_seen' => time(),
         ];
+        $this->flush_if_full();
     }
 
     public function flush(): void
@@ -253,6 +254,15 @@ final class StatsRecorder
             return;
         }
         try {
+            // Long-lived workers may not have opened the database; spool the
+            // batch instead of trying to connect (or losing it on failure).
+            if (!ConnectionManager::instance()->has_db()) {
+                $batch = $this->snapshot();
+                if ($batch !== null && $this->append_spool($batch)) {
+                    $this->reset();
+                }
+                return;
+            }
             $this->flush();
         } catch (\Throwable $e) {
             Log::debug('[Stats] flush failed: ' . $e->getMessage());
@@ -280,6 +290,17 @@ final class StatsRecorder
      */
     private function take(): ?array
     {
+        $batch = $this->snapshot();
+        if ($batch !== null) {
+            $this->reset();
+        }
+
+        return $batch;
+    }
+
+    /** Build the current batch without clearing the in-memory buffers. */
+    private function snapshot(): ?array
+    {
         if (!$this->has_pending()) {
             return null;
         }
@@ -290,7 +311,8 @@ final class StatsRecorder
             $row['bucket_start'] = $bucket;
             $counters[] = $row;
         }
-        $batch = [
+
+        return [
             'counters' => $counters,
             'events' => $this->events,
             'exception_groups' => $this->exception_groups,
@@ -298,9 +320,6 @@ final class StatsRecorder
             'lockouts' => $this->lockouts,
             'quota_scopes' => $this->quota_scopes,
         ];
-        $this->reset();
-
-        return $batch;
     }
 
     /** @param list<array<string,mixed>> $batches */

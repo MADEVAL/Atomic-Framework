@@ -10,9 +10,13 @@ class RoutedWebSocketServer extends Server
 {
     protected WebSocketDispatcher $dispatcher;
 
-    public function __construct(string $listen, int $worker_count = 1, string $mode = self::MODE_FOREGROUND)
-    {
-        parent::__construct($listen, $worker_count, $mode);
+    public function __construct(
+        string $listen,
+        int $worker_count = 1,
+        string $mode = self::MODE_FOREGROUND,
+        ?TelemetryFlusher $telemetry_flusher = null
+    ) {
+        parent::__construct($listen, $worker_count, $mode, $telemetry_flusher);
         $this->dispatcher = new WebSocketDispatcher();
     }
 
