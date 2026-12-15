@@ -103,8 +103,9 @@ Behavior:
 - For JSON/API-style requests it returns `401 Unauthorized` JSON.
 
 CLI commands (`access/user/create`, `access/user/reset`, `access/user/list`), stored
-record shape, hashing, and name normalization:
+record shape, hashing, validation, and examples:
 [`telemetry.md#config-user-commands`](telemetry.md#config-user-commands).
+Run `php atomic access/user/create --help` for flags and allowed telemetry roles.
 
 Telemetry guard and access role whitelist:
 [`telemetry.md#access`](telemetry.md#access).

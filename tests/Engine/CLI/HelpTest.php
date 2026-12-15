@@ -69,6 +69,23 @@ class HelpTest extends TestCase
         }
     }
 
+    public function test_help_for_access_command_shows_options_examples_and_allowed_roles(): void
+    {
+        [$cli, $stream] = $this->cli_with_output();
+
+        try {
+            $cli->help('access/user/create');
+            $help = Output::plain(StreamCapture::read($stream, true));
+
+            $this->assertStringContainsString('Usage: php atomic access/user/create <guard> <username>', $help);
+            $this->assertStringContainsString('--secret=<secret>', $help);
+            $this->assertStringContainsString('Examples:', $help);
+            $this->assertStringContainsString('TELEMETRY_ACCESS_ALLOWED_ROLES', $help);
+        } finally {
+            fclose($stream);
+        }
+    }
+
     public function test_system_help_lists_route_commands_once(): void
     {
         [$cli, $stream] = $this->cli_with_output();

@@ -54,50 +54,80 @@ the current user must implement `HasRolesInterface`.
 
 ### Config user commands
 
-When `TELEMETRY_ACCESS_MODE=config`, telemetry access can be managed with the
-`access/user/*` command family. HTTP login behavior for `access:telemetry` is
-not repeated here; see
+Use config users when telemetry runs with `TELEMETRY_ACCESS_MODE=config`, or
+for any route protected by `access:<guard>`. HTTP login behavior for
+`access:telemetry` is described in
 [`middleware.md#config-backed-access-middleware`](middleware.md#config-backed-access-middleware).
 
-Create a telemetry config user:
+End-to-end telemetry `config` setup:
+
+```env
+TELEMETRY_ACCESS_MODE=config
+TELEMETRY_ACCESS_ALLOWED_ROLES=admin
+```
+
+Equivalent PHP config (`config/app.php`):
+
+```php
+'telemetry' => [
+    'access_mode' => 'config',
+    'access_allowed_roles' => ['admin'],
+],
+```
+
+Create a user whose role matches the whitelist:
 
 ```bash
 php atomic access/user/create telemetry admin admin
 ```
 
-Create with an explicit secret and multiple roles:
+What each value means:
+
+- `<guard>` selects the guard bucket written to the store. Routes check it with `access:<guard>`; framework telemetry routes use `access:telemetry`. Required.
+- `<username>` is the login name, lowercased and stored as the key. Allowed characters are `a-z`, `0-9`, `_`. Invalid names fail instead of being silently rewritten.
+- Roles are role slugs. Pass them comma-separated as the third argument, or with `--role=<slug>` / `--roles=<a,b>`; all inputs are merged and deduplicated. At least one role is required. Slugs are lowercased; allowed characters are `a-z`, `0-9`, `.`, `-`, `_`.
+- `--secret=<secret>` sets an explicit secret. If omitted, a random 64-hex-character secret is generated. The secret is printed once; only its hash is stored. Prefer the generated secret; an explicit value stays in shell history.
+- `--force` overwrites an existing user for the same guard/username, replacing `id`, `secret_hash`, and roles. Without `--force`, creating an existing user fails.
+- `--help` prints full help with flags, examples, and the current allowed telemetry roles; `php atomic help access/user/create` shows the same details.
+
+Options accept both `--role=admin` and `--role admin` (same for `--roles` and
+`--secret`). Unknown options, missing option values, empty roles, invalid names,
+and role slugs fail before anything is written.
+
+Examples:
 
 ```bash
+# Create user admin under guard telemetry with role admin
+php atomic access/user/create telemetry admin admin
+
+# Multiple roles and an explicit secret
 php atomic access/user/create telemetry ops admin,support --secret="replace-me"
-```
 
-Reset a secret:
+# Space-separated options and repeated --role
+php atomic access/user/create telemetry viewer viewer --role admin --role ops.audit --secret replace-me
 
-```bash
+# Overwrite an existing user
+php atomic access/user/create telemetry ops admin,support --force
+
+# Rotate the secret only (roles stay unchanged)
 php atomic access/user/reset telemetry admin
-```
 
-List stored users:
+# Rotate the secret with an explicit value
+php atomic access/user/reset telemetry admin --secret replace-me
 
-```bash
+# List guards, users, and roles
 php atomic access/user/list
 ```
 
-Command parameter reference:
-
-- `access/user/create <guard> <username> [roles]` creates or updates a config-backed user record.
-- `<guard>` selects which access guard bucket receives the user (for telemetry use `telemetry`).
-- `<username>` is normalized to lowercase and used both as the login value and storage key.
-- `[roles]` accepts comma-separated role slugs. For telemetry, at least one role must match `TELEMETRY_ACCESS_ALLOWED_ROLES` or `telemetry.access_allowed_roles`.
-- `--role=<slug>` or `--roles=<slug1,slug2>` can be used instead of or alongside `[roles]`; all role inputs are merged and deduplicated.
-- `--secret=<plain-text-secret>` sets an explicit secret; if omitted, a random 64-hex-character secret is generated.
-- `--force` allows overwrite when the user already exists for that guard.
-- `access/user/reset <guard> <username> [--secret=...]` updates only the stored `secret_hash` for an existing user.
-- `access/user/list` prints all configured guards/users and their roles from the config store.
+Telemetry whitelist note: when `<guard>` is `telemetry` and none of the
+user's roles matches `TELEMETRY_ACCESS_ALLOWED_ROLES` /
+`telemetry.access_allowed_roles`, the command creates the user but prints a
+warning. The user can sign in, then `role:<whitelisted>` middleware returns
+403. Add at least one whitelisted role or recreate the user with `--force`.
 
 Framework structures used by these commands (CLI and persistence only):
 
-- `engine/Atomic/CLI/Access.php` parses positionals/options, normalizes names, derives roles, and dispatches create/reset/list behavior.
+- `engine/Atomic/CLI/Access.php` parses options/positionals, validates names and roles, derives roles, and dispatches create/reset/list behavior.
 - `engine/Atomic/Auth/ConfigUserStore.php` persists data to `storage/framework/access_users.php` under `guards.<guard>.users.<username>`.
 - `engine/Atomic/Core/Hash.php` hashes secrets before storage (`secret_hash`); cleartext secrets are shown once and never persisted.
 - `engine/Atomic/Core/ID.php` generates stable per-user auth IDs (`id`) on create.

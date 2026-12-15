@@ -66,6 +66,11 @@ class CLI {
             $topic = strtolower(trim($topic));
             $command = isset($groups[$topic]) ? null : CommandCatalog::find($topic);
             if ($command !== null) {
+                if (in_array($command['name'], ['access/user/create', 'access/user/reset', 'access/user/list'], true)) {
+                    $this->write_access_command_help($command['name']);
+                    return;
+                }
+
                 $this->output->writeln('Usage: php atomic ' . CommandCatalog::display($command['name']));
                 $this->output->writeln();
                 $this->output->writeln('  ' . $command['description']);
